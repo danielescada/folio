@@ -1,4 +1,4 @@
-# Fólio 0.10 · Dart e Flutter
+# Fólio 0.0.1 · Dart e Flutter
 
 Editor Markdown offline para Linux e Android. A edição, a seleção, a composição pelo teclado e os destaques usam o campo de texto do Flutter. A interface funciona sem WebView, WebKit, JavaScript ou servidor local. A primeira execução cria um conto de exemplo, que pode ser arquivado.
 
@@ -7,7 +7,7 @@ Editor Markdown offline para Linux e Android. A edição, a seleção, a composi
 Aguarde o salvamento antes de fechar a versão anterior. O Fólio mantém o formato da biblioteca e das revisões. Por precaução, exporte seus livros antes de uma atualização.
 
 - **Linux** — abra `releases/Folio-x86_64.AppImage`. A biblioteca permanece em `~/.local/share/folio/`. Se a montagem FUSE estiver indisponível, execute `./releases/Folio-x86_64.AppImage --appimage-extract-and-run`. O AppImage inclui o motor Flutter e usa GTK 3 para a janela e os diálogos de arquivos. A biblioteca é lida e gravada diretamente em Dart. Ctrl+Q ou o botão de fechar salvam as alterações e encerram o app.
-- **Android 8 ou posterior** — transfira `releases/Folio-Android.apk` para o aparelho e escolha atualizar. Mantenha o app anterior instalado. Este pacote usa o mesmo identificador e certificado da versão 0.9 e lê os mesmos arquivos privados. Desinstalar o aplicativo apaga a biblioteca local. O APK inclui ARM de 32 e 64 bits e x86-64. A nova permissão de internet permite usar a sincronização direta com a nuvem. A escrita, a revisão e o Bluetooth funcionam offline.
+- **Android 8 ou posterior** — transfira `releases/Folio-Android.apk` para o aparelho e escolha atualizar. A versão 0.0.1 usa o código de instalação 11, superior ao código 10 da versão anterior, e mantém o identificador e o certificado. Mantenha o app instalado. Desinstalar o aplicativo apaga a biblioteca local. O APK inclui ARM de 32 e 64 bits e x86-64. A permissão de internet permite usar a sincronização direta com a nuvem. A escrita, a revisão e o Bluetooth funcionam offline.
 
 O AppImage e o APK incluem os dicionários ortográficos VERO e SCOWL, o UDPipe e os modelos de português e inglês. A revisão completa funciona desde a primeira abertura sem internet, sem Python e sem servidor local.
 
@@ -39,7 +39,7 @@ Ao lado do contador de palavras, toque em **Flesch** para ver a estimativa de fa
 
 O idioma em Configurações escolhe o modelo. O UDPipe classifica palavras no contexto, encontra suas formas de dicionário e relaciona os termos da frase. As regras do Fólio usam essas informações para conferir a concordância mesmo com palavras entre o sujeito e o verbo, como em “As flores do jardim são bonitas”. O modelo também auxilia a identificação da voz passiva, dos pronomes vagos, da estrutura SVO e dos limites das frases.
 
-Na versão 0.9, o corretor reconhece sujeitos ligados por “e” ou “and”, inclusive quando a primeira pessoa faz parte do grupo, como em “Eu e você vamos embora”. Em perguntas como “Did she write a book?”, ele considera o auxiliar ao verificar a forma do verbo principal. Ao sugerir uma mudança de “doesn’t” para “don’t”, seleciona a contração inteira. O filtro de voz passiva destaca também auxiliares em construções como “tinha sido escrita”.
+O corretor reconhece sujeitos ligados por “e” ou “and”, inclusive quando a primeira pessoa faz parte do grupo, como em “Eu e você vamos embora”. Em perguntas como “Did she write a book?”, ele considera o auxiliar ao verificar a forma do verbo principal. Ao sugerir uma mudança de “doesn’t” para “don’t”, seleciona a contração inteira. O filtro de voz passiva destaca também auxiliares em construções como “tinha sido escrita”.
 
 Para agilizar a revisão de capítulos, cada ferramenta solicita apenas as etapas necessárias. **Extensão das frases** usa a separação em frases. **Classes** e **Agrupar flexões** usam também a classificação e as formas de dicionário. A revisão gramatical e os filtros de voz passiva, pronomes vagos e SVO usam a análise das relações entre as palavras. O editor descarta pedidos de análise que ficaram desatualizados na fila enquanto você escrevia.
 
