@@ -4,6 +4,8 @@ Folio is a minimalist Markdown editor for writing novels, short stories, and ess
 
 [Download for Linux](https://github.com/danielescada/folio/releases/download/0.0.1/Folio-x86_64.AppImage) · [Download for Android](https://github.com/danielescada/folio/releases/download/0.0.1/Folio-Android.apk) · [Installation and release notes](https://github.com/danielescada/folio/releases/tag/0.0.1)
 
+[User guide in English](docs/guide.en.md) · [Guia em português](docs/guide.pt-BR.md)
+
 ## Sync your writing
 
 - **Bluetooth** — Sync drafts between a Linux computer and an Android phone or tablet without internet access.
@@ -33,4 +35,4 @@ Sync is manual and includes your whole library. [Set up Bluetooth or cloud sync]
 | Track your word count and estimate pages for A4, A5, a 14 × 21 cm book, or a manuscript. | Use the Flesch score to gauge readability. Higher scores suggest easier reading. |
 | ![Page estimates with the 14 × 21 cm format selected at 250 words per page](docs/screenshots/pages.png) | ![Flesch reading ease score of 96 for a 94-word passage](docs/screenshots/reading-ease.png) |
 
-[Full guide in Portuguese](docs/guide.pt-BR.md) · [MIT license](LICENSE) · [Third-party licenses](app/assets/)
+[Build and test Folio](docs/development.en.md) · [MIT license](LICENSE) · [Third-party licenses](app/assets/)
