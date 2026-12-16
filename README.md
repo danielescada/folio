@@ -1,15 +1,25 @@
-# Fólio 0.0.1 · Dart e Flutter
+# Fólio
 
-Editor Markdown offline para Linux e Android. A edição, a seleção, a composição pelo teclado e os destaques usam o campo de texto do Flutter. A interface funciona sem WebView, WebKit, JavaScript ou servidor local. A primeira execução cria um conto de exemplo, que pode ser arquivado.
+O Fólio é um editor Markdown de código aberto para escrita criativa em português e inglês. Organize seus livros em capítulos ou cenas, oculte a barra lateral para escrever e use as ferramentas de revisão quando quiser. A escrita e a revisão funcionam sem internet.
 
-## Atualização
+**[Baixar para Linux](https://github.com/danielescada/folio/releases/download/0.0.1/Folio-x86_64.AppImage)** · **[Baixar para Android](https://github.com/danielescada/folio/releases/download/0.0.1/Folio-Android.apk)** · [Release 0.0.1 e verificação dos arquivos](https://github.com/danielescada/folio/releases/tag/0.0.1)
 
-Aguarde o salvamento antes de fechar a versão anterior. O Fólio mantém o formato da biblioteca e das revisões. Por precaução, exporte seus livros antes de uma atualização.
+## Instalação e atualização
 
-- **Linux** — abra `releases/Folio-x86_64.AppImage`. A biblioteca permanece em `~/.local/share/folio/`. Se a montagem FUSE estiver indisponível, execute `./releases/Folio-x86_64.AppImage --appimage-extract-and-run`. O AppImage inclui o motor Flutter e usa GTK 3 para a janela e os diálogos de arquivos. A biblioteca é lida e gravada diretamente em Dart. Ctrl+Q ou o botão de fechar salvam as alterações e encerram o app.
-- **Android 8 ou posterior** — transfira `releases/Folio-Android.apk` para o aparelho e escolha atualizar. A versão 0.0.1 usa o código de instalação 11, superior ao código 10 da versão anterior, e mantém o identificador e o certificado. Mantenha o app instalado. Desinstalar o aplicativo apaga a biblioteca local. O APK inclui ARM de 32 e 64 bits e x86-64. A permissão de internet permite usar a sincronização direta com a nuvem. A escrita, a revisão e o Bluetooth funcionam offline.
+**Linux x86-64** — O AppImage inclui o motor Flutter e usa GTK 3. Para abrir o editor, execute estes comandos na pasta do download.
 
-O AppImage e o APK incluem os dicionários ortográficos VERO e SCOWL, o UDPipe e os modelos de português e inglês. A revisão completa funciona desde a primeira abertura sem internet, sem Python e sem servidor local.
+```sh
+chmod +x Folio-x86_64.AppImage
+./Folio-x86_64.AppImage
+```
+
+Se a montagem por FUSE estiver indisponível, use `./Folio-x86_64.AppImage --appimage-extract-and-run`. A biblioteca fica em `~/.local/share/folio/`. Ctrl+Q e o botão de fechar salvam as alterações antes de encerrar o app.
+
+**Android 8 ou posterior** — Abra `Folio-Android.apk` no celular ou tablet e siga as instruções de instalação. O APK inclui ARM de 32 e 64 bits e x86-64. A permissão de internet permite sincronizar diretamente com a nuvem. A escrita, a revisão e o Bluetooth funcionam offline.
+
+**Atualização** — Aguarde o salvamento antes de fechar a versão anterior. Por precaução, exporte seus livros. A versão 0.0.1 preserva o formato da biblioteca e das revisões. No Android, escolha atualizar. O APK usa o código de instalação 11 e mantém o identificador e o certificado da versão anterior. **Desinstalar o aplicativo apaga a biblioteca local.**
+
+Na primeira abertura, o Fólio cria um conto de exemplo que você pode arquivar. Os dois pacotes incluem os dicionários VERO e SCOWL, o UDPipe e os modelos de português e inglês. O editor nativo usa Dart e Flutter, sem WebView, Python ou servidor local.
 
 ## Escrita
 
@@ -78,7 +88,7 @@ Esta distribuição não inclui cadastros OAuth de terceiros. Para Dropbox, Goog
 
 **Google Drive no Linux.** Crie uma credencial OAuth do tipo [aplicativo para computador](https://developers.google.com/identity/protocols/oauth2/native-app). Informe o *Client ID* e o *Client secret* no Fólio. O navegador do sistema abre para a autorização. Durante essa etapa, o app recebe a resposta em uma porta temporária de `127.0.0.1`.
 
-**Google Drive no Android.** No mesmo projeto, crie uma credencial OAuth Android para o pacote `org.folio.writer`. O SHA-1 do certificado do APK desta pasta é `E2:F0:A6:96:3F:36:63:7E:83:7E:D4:BC:E6:B8:33:E7:DE:84:E7:B3`. Se assinar o APK com outra chave, use o SHA-1 correspondente. A [autorização nativa](https://developer.android.com/identity/authorization) requer o Google Play Services.
+**Google Drive no Android.** No mesmo projeto, crie uma credencial OAuth Android para o pacote `org.folio.writer`. O SHA-1 do certificado do APK da release 0.0.1 é `E2:F0:A6:96:3F:36:63:7E:83:7E:D4:BC:E6:B8:33:E7:DE:84:E7:B3`. Se assinar o APK com outra chave, use o SHA-1 correspondente. A [autorização nativa](https://developer.android.com/identity/authorization) requer o Google Play Services.
 
 **Privacidade e limites.** O Fólio guarda as autorizações renováveis no chaveiro do Linux via `secret-tool` ou com criptografia vinculada ao Android Keystore. Se o armazenamento protegido estiver indisponível, a conexão poderá durar apenas a sessão. **Esquecer conexão** remove o acesso local, preservando as cópias na nuvem. Para revogar uma autorização, use a página de segurança da conta. No Android, o Google gerencia seu próprio consentimento. O Fólio não acrescenta uma camada própria de criptografia aos arquivos `.folio`. O MEGA usa a criptografia do serviço. Cada cópia pode ter até 16 MiB. A transferência direta aceita até 128 cópias e 64 MiB de dados recebidos por operação.
 
@@ -112,8 +122,8 @@ Os testes de Flutter cobrem a edição, as dimensões de tela, a composição de
 
 | Pasta | Conteúdo |
 | --- | --- |
-| `releases/` | AppImage e APK prontos para uso. É a única pasta necessária para distribuir os instaladores. |
-| `signing/` | Chave e credenciais de assinatura Android. Mantenha uma cópia de segurança protegida e não compartilhe esta pasta. |
+| `releases/` | Saída local do empacotamento. Baixe os instaladores prontos na [release 0.0.1](https://github.com/danielescada/folio/releases/tag/0.0.1). |
+| `signing/` | Pasta local opcional para a chave e as credenciais de assinatura Android. Mantenha uma cópia de segurança protegida e não compartilhe esta pasta. |
 | [app/lib](app/lib/) | Ponto de entrada em [main.dart](app/lib/main.dart) e módulos Dart. |
 | [app/lib/editor](app/lib/editor/) | Editor Markdown, barra de ferramentas, menus, ícones e destaques. |
 | [app/lib/library](app/lib/library/) | Livros, notas, persistência, revisões, resolução de conflitos e acesso à plataforma. |
@@ -148,4 +158,6 @@ Para Android, use o SDK 36, Build Tools 36 e NDK 28.2.13676358. O acesso a arqui
 
 A integração nativa usa Dart FFI com uma biblioteca C++ compilada por CMake no Linux e ndk-build no Android. Os testes em `test_native/udpipe_test.dart` exigem o motor e os dois modelos. A suíte em `test/` também funciona sem a biblioteca instalada e cobre a revisão básica.
 
-O código próprio do Fólio usa licença MIT. Os textos escritos no aplicativo pertencem aos respectivos autores. O [UDPipe 1.4.0](https://github.com/ufal/udpipe/tree/v1.4.0) usa MPL 2.0. Os dois [modelos BNOSAC UD 2.1](https://github.com/bnosac/udpipe.models.ud) de 11 de janeiro de 2018 são distribuídos sob CC BY-SA 4.0. Os [créditos e identificadores dos arquivos](app/assets/udpipe/NOTICE.txt) e as licenças acompanham os pacotes. Fontes e dicionários têm licenças próprias em `app/assets/`.
+## Licença
+
+O código próprio do Fólio usa a [licença MIT](LICENSE). Os textos escritos no aplicativo pertencem aos respectivos autores. O [UDPipe 1.4.0](https://github.com/ufal/udpipe/tree/v1.4.0) usa MPL 2.0. Os dois [modelos BNOSAC UD 2.1](https://github.com/bnosac/udpipe.models.ud) de 11 de janeiro de 2018 são distribuídos sob CC BY-SA 4.0. Os [créditos e identificadores dos arquivos](app/assets/udpipe/NOTICE.txt) e as licenças acompanham os pacotes. Fontes e dicionários têm licenças próprias em `app/assets/`.
