@@ -1,0 +1,805 @@
+part of '../main.dart';
+
+typedef Option = (String, IconData, String);
+
+extension DeskDialogs on _DeskState {
+  Future<String?> menu(
+    String heading,
+    List<Option> choices, {
+    String? description,
+    String? selected,
+  }) async {
+    if (!mounted) return null;
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: p.paper,
+        surfaceTintColor: Colors.transparent,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+        title: Row(
+          children: [
+            Expanded(
+              child: Text(
+                heading,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: 'SourceSerif',
+                  fontWeight: FontWeight.bold,
+                  fontSize: 24,
+                  color: p.ink,
+                ),
+              ),
+            ),
+            IconButton(
+              icon: const Icon(Icons.close),
+              onPressed: () => Navigator.pop(ctx),
+            ),
+          ],
+        ),
+        contentPadding: const EdgeInsets.fromLTRB(14, 10, 14, 18),
+        content: SizedBox(
+          width: 375,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (description != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                    child: Text(
+                      description,
+                      style: TextStyle(
+                        fontSize: 14,
+                        height: 1.5,
+                        color: p.soft,
+                      ),
+                    ),
+                  ),
+                for (final (id, icon, label) in choices)
+                  ListTile(
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                    selected: id == selected,
+                    selectedTileColor: p.active,
+                    leading: icon == Icons.cloud_outlined
+                        ? CloudIcon(id)
+                        : Icon(id == selected ? Icons.check : icon, size: 20),
+                    title: Text(label, style: const TextStyle(fontSize: 15)),
+                    onTap: () => Navigator.pop(ctx, id),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<String?> ask(String heading, [String initial = '']) async {
+    var result = initial;
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) {
+        void submit() {
+          if (result.trim().isNotEmpty) Navigator.pop(ctx, result.trim());
+        }
+
+        return AlertDialog(
+          scrollable: true,
+          backgroundColor: p.paper,
+          title: Text(heading),
+          content: TextFormField(
+            autofocus: true,
+            initialValue: initial,
+            onChanged: (s) => result = s,
+            onFieldSubmitted: (_) => submit(),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(t('Cancelar', 'Cancel')),
+            ),
+            FilledButton(
+              onPressed: submit,
+              child: Text(t('Confirmar', 'Confirm')),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Future<void> newBook() async {
+    final name = await ask(t('Novo livro', 'New book'));
+    if (name == null || !mounted) return;
+    newNote(db.add(name, 'root', ''));
+  }
+
+  void archive(Entry row) {
+    db.change(row, 'archived', true);
+    db.ensureSelection();
+    open(db.current);
+  }
+
+  Future<void> bookMenu(Entry book) async {
+    final option = await menu(db.title(book), [
+      ('rename', Icons.edit_outlined, t('Renomear livro', 'Rename book')),
+      ('add', Icons.add, t('Nova nota', 'New note')),
+      (
+        'export',
+        Icons.file_download_outlined,
+        t('Exportar livro', 'Export book'),
+      ),
+      ('archive', Icons.archive_outlined, t('Arquivar livro', 'Archive book')),
+    ]);
+    if (!mounted) return;
+    switch (option) {
+      case 'rename':
+        final name = await ask(t('Nome do livro', 'Book name'), book['title']);
+        if (name == null || !mounted) return;
+        db.change(book, 'title', name);
+        schedule();
+      case 'add':
+        newNote(book);
+      case 'export':
+        await export(book);
+      case 'archive':
+        archive(book);
+    }
+  }
+
+  Future<void> noteMenu() async {
+    final option = await menu(t('Nota', 'Note'), [
+      (
+        'open',
+        Icons.file_upload_outlined,
+        t('Importar Markdown', 'Import Markdown'),
+      ),
+      (
+        'export',
+        Icons.file_download_outlined,
+        t('Exportar Markdown', 'Export Markdown'),
+      ),
+      ('archive', Icons.archive_outlined, t('Arquivar nota', 'Archive note')),
+    ]);
+    if (!mounted) return;
+    switch (option) {
+      case 'open':
+        await importFile();
+      case 'export':
+        await export(db.note);
+      case 'archive':
+        archive(db.note);
+    }
+  }
+
+  Future<void> importFile() async {
+    try {
+      final file = await db.backend('open', {});
+      if (!mounted || file == null) return;
+      open(db.importMarkdown(file['name'] ?? 'Fólio', file['text']));
+    } catch (e) {
+      message(e);
+    }
+  }
+
+  Future<void> export(Entry row) async {
+    try {
+      final text = row['book'] == 'root'
+          ? db.notes(row['id']).map(db.markdown).join('\n\n---\n\n')
+          : db.markdown(row);
+      final result = await db.backend('export', {
+        'name': db.title(row).replaceAll('/', '-') + '.md',
+        'text': text,
+      });
+      if (result == true)
+        message(t('Markdown exportado.', 'Markdown exported.'));
+    } catch (e) {
+      message(e);
+    }
+  }
+
+  String modelLabel(String model) =>
+      model == 'Manuscrito' ? t(model, 'Manuscript') : model;
+  Future<void> models() async {
+    final pick = await menu(t('Estimativa de páginas', 'Page estimate'), [
+      for (final m in pageModels.entries)
+        (
+          m.key,
+          Icons.description_outlined,
+          modelLabel(m.key) +
+              ' · ' +
+              m.value.toString() +
+              t(' palavras/pág.', ' words/page'),
+        ),
+    ], selected: db.model);
+    if (!mounted || pick == null) return;
+    prefer('model', pick);
+    refresh();
+  }
+
+  Future<void> settings() async {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, update) {
+          final palette = Palette(db.theme);
+          Widget button(
+            String id,
+            IconData icon,
+            String label, {
+            bool language = false,
+          }) {
+            final selected = language
+                ? id == (db.pt ? 'pt' : 'en')
+                : db.theme == id;
+            final color = selected ? palette.accent : palette.soft;
+            return Expanded(
+              child: Semantics(
+                selected: selected,
+                button: true,
+                child: Material(
+                  color: selected ? palette.active : palette.paper,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    side: BorderSide(
+                      color: selected ? palette.accent : palette.border,
+                    ),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: () {
+                      if (selected) return;
+                      prefer(language ? 'lang' : 'theme', id);
+                      if (language) {
+                        measure();
+                        review();
+                      }
+                      widget.retheme();
+                      update(() {});
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 14,
+                        horizontal: 5,
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(icon, size: 22, color: color),
+                          const SizedBox(height: 6),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              label,
+                              style: TextStyle(
+                                fontSize: 15,
+                                color: selected ? palette.accent : palette.ink,
+                                fontWeight: selected
+                                    ? FontWeight.w600
+                                    : FontWeight.normal,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          }
+
+          return panel(
+            ctx,
+            t('Configurações', 'Settings'),
+            palette,
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    button(
+                      'light',
+                      Icons.light_mode_outlined,
+                      t('Claro', 'Light'),
+                    ),
+                    const SizedBox(width: 8),
+                    button(
+                      'dark',
+                      Icons.dark_mode_outlined,
+                      t('Escuro', 'Dark'),
+                    ),
+                    const SizedBox(width: 8),
+                    button('oled', Icons.contrast_outlined, 'OLED'),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    button('en', Icons.language, 'English', language: true),
+                    const SizedBox(width: 8),
+                    button('pt', Icons.language, 'Português', language: true),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                SwitchListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 10),
+                  secondary: Icon(
+                    body.showMarkdown
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined,
+                    color: palette.soft,
+                  ),
+                  title: Text(
+                    t('Mostrar Markdown', 'Show Markdown'),
+                    style: TextStyle(fontSize: 15, color: palette.ink),
+                  ),
+                  subtitle: Text(
+                    t(
+                      'Exibir os símbolos de formatação',
+                      'Display formatting markers',
+                    ),
+                    style: TextStyle(fontSize: 13, color: palette.soft),
+                  ),
+                  value: body.showMarkdown,
+                  onChanged: (show) {
+                    body.showMarkdown = show;
+                    prefer('showMarkdown', show ? 'yes' : 'no');
+                    update(() {});
+                  },
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 48),
+                      foregroundColor: palette.ink,
+                      side: BorderSide(color: palette.border),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    onPressed: shortcutsMenu,
+                    icon: Icon(
+                      Icons.keyboard_outlined,
+                      size: 21,
+                      color: palette.soft,
+                    ),
+                    label: Text(t('Atalhos', 'Shortcuts')),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget panel(
+    BuildContext ctx,
+    String heading,
+    Palette palette,
+    Widget content, {
+    bool locked = false,
+  }) {
+    return AlertDialog(
+      backgroundColor: palette.paper,
+      surfaceTintColor: Colors.transparent,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      titlePadding: const EdgeInsets.fromLTRB(22, 14, 10, 8),
+      title: Row(
+        children: [
+          Expanded(
+            child: Text(
+              heading,
+              style: TextStyle(
+                fontFamily: 'SourceSerif',
+                fontWeight: FontWeight.bold,
+                fontSize: 24,
+                color: palette.ink,
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: t('Fechar', 'Close'),
+            onPressed: locked ? null : () => Navigator.pop(ctx),
+            icon: Icon(Icons.close, color: palette.soft, size: 21),
+          ),
+        ],
+      ),
+      contentPadding: const EdgeInsets.fromLTRB(18, 6, 18, 20),
+      content: SizedBox(
+        width: 375,
+        child: SingleChildScrollView(child: content),
+      ),
+    );
+  }
+
+  Future<void> shortcutsMenu() async {
+    final bindings = [
+      ('Ctrl+B', t('Negrito', 'Bold')),
+      ('Ctrl+I', t('Itálico', 'Italic')),
+      ('Ctrl+Z', t('Desfazer', 'Undo')),
+      ('Ctrl+S', t('Salvar', 'Save')),
+      ('Ctrl+O', t('Importar', 'Import')),
+      ('Ctrl+Shift+S', t('Exportar', 'Export')),
+      ('Ctrl+Shift+N', t('Nova nota', 'New note')),
+      ('Ctrl+Shift+L', t('Biblioteca', 'Library')),
+      ('Ctrl+Shift+F', t('Modo foco', 'Focus mode')),
+      ('Esc', t('Voltar', 'Back')),
+    ];
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => panel(
+        ctx,
+        t('Atalhos', 'Shortcuts'),
+        p,
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final (keys, label) in bindings)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 7),
+                child: Row(
+                  children: [
+                    Expanded(child: Text(label)),
+                    const SizedBox(width: 8),
+                    Text(keys, style: TextStyle(color: p.soft)),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String archiveDetail(Entry row) {
+    if (row['book'] == 'root') {
+      final n = db.items.where((r) => r['book'] == row['id']).length;
+      return t('Livro', 'Book') +
+          ' · ' +
+          n.toString() +
+          (n == 1 ? t(' nota', ' note') : t(' notas', ' notes'));
+    }
+    final parent = db.items.firstWhere((r) => r['id'] == row['book']);
+    return t('Nota', 'Note') + ' · ' + db.title(parent);
+  }
+
+  Future<bool> confirmDelete(Entry row) async {
+    final name = db.title(row);
+    final book = row['book'] == 'root';
+    final count = book
+        ? db.items.where((r) => r['book'] == row['id']).length
+        : 0;
+    final impact = book && count > 0
+        ? (count == 1
+              ? t(
+                  'A única nota deste livro também será excluída.',
+                  'The one note in this book will also be deleted.',
+                )
+              : t(
+                  'As $count notas deste livro também serão excluídas, inclusive as arquivadas.',
+                  'All $count notes in this book will also be deleted, including archived notes.',
+                ))
+        : '';
+    return await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            backgroundColor: p.paper,
+            scrollable: true,
+            title: Text(
+              book
+                  ? t(
+                      'Excluir livro permanentemente?',
+                      'Permanently delete book?',
+                    )
+                  : t(
+                      'Excluir nota permanentemente?',
+                      'Permanently delete note?',
+                    ),
+            ),
+            content: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(name, style: const TextStyle(fontWeight: FontWeight.bold)),
+                if (impact.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Text(impact),
+                ],
+                const SizedBox(height: 10),
+                Text(
+                  t(
+                    'Não é possível desfazer. A exclusão será enviada aos outros aparelhos na próxima sincronização.',
+                    'This cannot be undone. The deletion will be sent to other devices on the next sync.',
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                autofocus: true,
+                onPressed: () => Navigator.pop(ctx, false),
+                child: Text(t('Cancelar', 'Cancel')),
+              ),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: Theme.of(ctx).colorScheme.error,
+                  foregroundColor: Theme.of(ctx).colorScheme.onError,
+                ),
+                onPressed: () => Navigator.pop(ctx, true),
+                child: Text(t('Excluir permanentemente', 'Delete permanently')),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+  }
+
+  Future<void> archiveMenu() async {
+    bool deleting = false;
+    String? error;
+    final restore = await showDialog<Entry>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, update) {
+          final rows = db.archived.toList();
+          Future<void> remove(Entry row) async {
+            if (!await confirmDelete(row) || !ctx.mounted) return;
+            update(() {
+              deleting = true;
+              error = null;
+            });
+            try {
+              await db.deleteArchived(row);
+              folded.remove(row['id']);
+              refresh();
+            } catch (e) {
+              error =
+                  t('Não foi possível excluir. ', 'Could not delete. ') +
+                  e.toString();
+            } finally {
+              if (ctx.mounted) update(() => deleting = false);
+            }
+          }
+
+          return PopScope(
+            canPop: !deleting,
+            child: panel(
+              ctx,
+              t('Arquivo', 'Archive'),
+              p,
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (rows.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 18),
+                      child: Text(
+                        t('Arquivo vazio', 'Empty archive'),
+                        style: TextStyle(color: p.soft),
+                      ),
+                    ),
+                  if (error != null)
+                    Text(
+                      error!,
+                      style: TextStyle(color: Theme.of(ctx).colorScheme.error),
+                    ),
+                  for (final row in rows)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Row(
+                        children: [
+                          Icon(
+                            row['book'] == 'root'
+                                ? Icons.menu_book_outlined
+                                : Icons.description_outlined,
+                            size: 19,
+                            color: p.soft,
+                          ),
+                          const SizedBox(width: 9),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  db.title(row),
+                                  overflow: TextOverflow.ellipsis,
+                                  maxLines: 2,
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w600,
+                                    color: p.ink,
+                                  ),
+                                ),
+                                Text(
+                                  archiveDetail(row),
+                                  overflow: TextOverflow.ellipsis,
+                                  maxLines: 1,
+                                  style: TextStyle(fontSize: 13, color: p.soft),
+                                ),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: t('Restaurar', 'Restore'),
+                            icon: Icon(
+                              Icons.unarchive_outlined,
+                              color: p.accent,
+                              size: 21,
+                            ),
+                            onPressed: deleting
+                                ? null
+                                : () => Navigator.pop(ctx, row),
+                          ),
+                          IconButton(
+                            tooltip: t(
+                              'Excluir permanentemente',
+                              'Delete permanently',
+                            ),
+                            icon: Icon(
+                              Icons.delete_outline,
+                              color: Theme.of(ctx).colorScheme.error,
+                              size: 21,
+                            ),
+                            onPressed: deleting ? null : () => remove(row),
+                          ),
+                        ],
+                      ),
+                    ),
+                  if (deleting) const LinearProgressIndicator(),
+                ],
+              ),
+              locked: deleting,
+            ),
+          );
+        },
+      ),
+    );
+    if (!mounted || restore == null) return;
+    db.restore(restore);
+    folded.remove(restore['id']);
+    open(db.current);
+  }
+
+  Future<void> syncMenu() async {
+    final service = await menu(
+      t('Sincronizar', 'Sync'),
+      [
+        ('bt', Icons.bluetooth, 'Bluetooth'),
+        for (final name in providers) (name, Icons.cloud_outlined, name),
+      ],
+      description: t(
+        'A troca inclui todos os livros e as notas arquivadas. Use apenas aparelhos e pastas de confiança.',
+        'Sync includes all books and archived notes. Use trusted devices and folders only.',
+      ),
+    );
+    if (service == null || !mounted) return;
+    var direct = false;
+    try {
+      final Entry fields = {};
+      if (service == 'bt') {
+        final devices = Map<String, String>.from(
+          await db.backend('paired', {}),
+        );
+        if (!mounted) return;
+        final address = await menu(
+          'Bluetooth',
+          [
+            for (final d in devices.entries)
+              (d.key, Icons.devices, d.value + ' · ' + d.key),
+          ],
+          description: devices.isEmpty
+              ? t(
+                  'Ative o Bluetooth e pareie os aparelhos no sistema.',
+                  'Enable Bluetooth and pair both devices in system settings.',
+                )
+              : t(
+                  'Selecione o outro aparelho pareado.',
+                  'Select the paired device.',
+                ),
+        );
+        if (!mounted || address == null) return;
+        final mode = await menu(
+          devices[address]!,
+          [
+            if (!touch)
+              (
+                'android',
+                Icons.phone_android,
+                t('Conectar ao Android', 'Connect to Android'),
+              ),
+            ('listen', Icons.bluetooth_connected, t('Receber', 'Receive')),
+            if (!touch)
+              (
+                'connect',
+                Icons.computer,
+                t('Conectar ao Linux', 'Connect to Linux'),
+              ),
+          ],
+          description: touch
+              ? t(
+                  'Toque em Receber. No computador, escolha Conectar ao Android em até 60 segundos.',
+                  'Tap Receive. Choose Connect to Android on the computer within 60 seconds.',
+                )
+              : t(
+                  'Escolha Receber no outro aparelho antes de conectar. A troca funciona nos dois sentidos.',
+                  'Choose Receive on the other device first. Sync works both ways.',
+                ),
+        );
+        if (mode == null || !mounted) return;
+        fields.addAll({
+          'address': address,
+          'listen': mode == 'listen',
+          'android': mode == 'android',
+        });
+      } else {
+        final choice = await cloudMenu(service);
+        if (choice == null || !mounted) return;
+        if (choice == 'forget') {
+          await forgetAccount(service);
+          return;
+        }
+        direct = choice == 'direct';
+        if (!direct) {
+          final folder = choice == 'sync'
+              ? db.prefs[service]
+              : await db.backend('directory', {});
+          if (!mounted || folder == null) return;
+          fields['folder'] = folder;
+          prefer(service, folder);
+        }
+      }
+      if (scaffold.currentState!.isDrawerOpen)
+        scaffold.currentState!.closeDrawer();
+      FocusScope.of(context).unfocus();
+      bluetoothBusy = service == 'bt';
+      busy = true;
+      refresh();
+      autosave?.cancel();
+      if (direct) {
+        await db.save();
+        if (!mounted) return;
+        final client = await connectCloud(service);
+        if (!mounted || client == null) return;
+        fields['remote'] = client;
+      }
+      final confirmed = await db.sync(
+        service == 'bt'
+            ? 'bluetooth'
+            : direct
+            ? 'cloud'
+            : 'folder',
+        fields,
+      );
+      if (!mounted) return;
+      if (direct && service == mega) megaSession = true;
+      open(db.current);
+      message(
+        confirmed
+            ? t('Sincronização concluída.', 'Sync complete.')
+            : t(
+                'Salvo neste aparelho. Repita a sincronização para confirmar a outra cópia.',
+                'Saved on this device. Sync again to confirm the other copy.',
+              ),
+      );
+    } catch (e) {
+      if (direct && service == mega) megaSession = false;
+      message(
+        direct || e is CloudFailure
+            ? cloudError(e)
+            : t('Falha na sincronização. ', 'Sync failed. ') + e.toString(),
+      );
+    } finally {
+      busy = false;
+      bluetoothBusy = false;
+      refresh();
+    }
+  }
+}

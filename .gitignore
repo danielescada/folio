@@ -1,0 +1,12 @@
+# Private keys and local distributions
+/signing/
+*.p12
+*.jks
+*.keystore
+*.idsig
+/releases/
+
+# Local cleanup and logs
+/TO DELETE/
+/PARA DELETAR/
+*.log

@@ -1,0 +1,612 @@
+part of '../main.dart';
+
+extension ReviewControls on _DeskState {
+  List<String> get categories => [
+    t('Substantivos', 'Nouns'),
+    t('Pronomes', 'Pronouns'),
+    t('Verbos', 'Verbs'),
+    t('Advérbios', 'Adverbs'),
+    t('Adjetivos', 'Adjectives'),
+    t('Conjunções', 'Conjunctions'),
+    t('Artigos', 'Articles'),
+  ];
+  List<(String, String)> get problems => [
+    (
+      t('Clichês', 'Clichés'),
+      t('Expressões muito usadas.', 'Familiar stock phrases.'),
+    ),
+    (
+      t('Palavras de preenchimento', 'Filler Words'),
+      t(
+        'Veja se a frase funciona sem elas.',
+        'Try reading the sentence without them.',
+      ),
+    ),
+    (
+      t('Voz passiva', 'Passive Voice'),
+      t(
+        'Possível combinação de auxiliar e particípio.',
+        'Possible auxiliary and past participle pairs.',
+      ),
+    ),
+    (
+      t('Pronomes vagos', 'Loose Pronouns'),
+      t('Referentes ausentes ou ambíguos.', 'Missing or ambiguous references.'),
+    ),
+    (
+      t('Confusões frequentes', 'Commonly Misused'),
+      t(
+        'Toque em cada termo para comparar os usos.',
+        'Tap a word to compare common uses.',
+      ),
+    ),
+    (
+      t('Ilusões lexicais', 'Lexical Illusions'),
+      t(
+        'Palavras ou trechos duplicados em sequência.',
+        'Accidentally doubled words or phrases.',
+      ),
+    ),
+    (
+      'SVO',
+      t(
+        'Sujeito, verbo e objeto. Observe se a estrutura se repete.',
+        'Subject, verb and object. Look for repeated structures.',
+      ),
+    ),
+  ];
+  List<(String, String)> get lengths => [
+    (t('Longas', 'Long'), t('30 palavras ou mais.', '30 words or more.')),
+    (t('Curtas', 'Short'), t('Até 5 palavras.', 'Up to 5 words.')),
+    (
+      t('Mais longas', 'Longest'),
+      t('As de maior extensão na nota.', 'The longest sentences in this note.'),
+    ),
+    (
+      t('Mais curtas', 'Shortest'),
+      t(
+        'As de menor extensão na nota.',
+        'The shortest sentences in this note.',
+      ),
+    ),
+    (
+      t('Mesma extensão', 'Same length'),
+      t(
+        'Frases consecutivas com o mesmo número de palavras.',
+        'Consecutive sentences with equal word counts.',
+      ),
+    ),
+    (
+      t('Ritmo uniforme', 'Even rhythm'),
+      t(
+        'Três frases seguidas com variação de até duas palavras.',
+        'Three sentences in a row differing by at most two words.',
+      ),
+    ),
+  ];
+  String get issueTitle => t('Possíveis problemas', 'Potential Issues');
+  String get lengthTitle => t('Extensão das frases', 'Sentence length');
+  String get readingTitle => t('Facilidade de leitura', 'Reading ease');
+
+  String get scoreText =>
+      reading?.score?.clamp(0, 100).round().toString() ?? '—';
+  String get level {
+    final score = reading?.score?.round();
+    if (score == null) return t('Sem dados', 'No data');
+    if (db.pt) {
+      if (score >= 75) return 'Muito fácil';
+      if (score >= 50) return 'Fácil';
+      if (score >= 25) return 'Difícil';
+      return 'Muito difícil';
+    }
+    if (score >= 90) return 'Very easy';
+    if (score >= 80) return 'Easy';
+    if (score >= 70) return 'Fairly easy';
+    if (score >= 60) return 'Standard';
+    if (score >= 50) return 'Fairly difficult';
+    if (score >= 30) return 'Difficult';
+    return 'Very difficult';
+  }
+
+  void readingDetails() {
+    final stats = reading;
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => panel(
+        ctx,
+        readingTitle,
+        p,
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Flesch  $scoreText / 100  ·  ' + level,
+              style: TextStyle(
+                fontSize: 19,
+                fontWeight: FontWeight.w600,
+                color: p.accent,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              t(
+                'Quanto maior o índice, mais fácil tende a ser a leitura. A estimativa para português brasileiro usa a média de palavras por frase e de sílabas por palavra.',
+                'Higher scores suggest easier reading. The English estimate uses the average words per sentence and syllables per word.',
+              ),
+              style: TextStyle(color: p.ink, height: 1.45),
+            ),
+            const SizedBox(height: 14),
+            if (stats != null) ...[
+              Text(
+                stats.wordCount.toString() +
+                    t(' palavras  ·  ', ' words  ·  ') +
+                    stats.sentenceCount.toString() +
+                    t(' frases  ·  ', ' sentences  ·  ') +
+                    stats.syllableCount.toString() +
+                    t(' sílabas', ' syllables'),
+                style: TextStyle(color: p.soft),
+              ),
+              const SizedBox(height: 10),
+            ],
+            Text(
+              t(
+                'A separação automática de frases e sílabas é aproximada. O resultado pode variar bastante em textos curtos.',
+                'Sentence and syllable counts are approximate. Scores can vary widely for short passages.',
+              ),
+              style: TextStyle(fontSize: 13, color: p.soft),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget footer(double width, bool short) {
+    final items = [
+      (Icons.spellcheck, t('Ortografia e gramática', 'Spelling and grammar')),
+      (Icons.copy_outlined, t('Repetições', 'Repetitions')),
+      (Icons.style_outlined, t('Classes', 'Word classes')),
+      (Icons.manage_search_outlined, issueTitle),
+      (Icons.stacked_bar_chart_outlined, lengthTitle),
+    ];
+    final wide = width >= 1000;
+    final stacked = width < 555 && !short;
+    final compact = width < 555 && short;
+    final pages = (wordCount / pageModels[db.model]!).ceil();
+    final count =
+        wordCount.toString() +
+        (compact
+            ? ''
+            : wordCount == 1
+            ? t(' palavra', ' word')
+            : t(' palavras', ' words'));
+    final estimate =
+        '≈ $pages ' +
+        (pages == 1 ? t('página', 'page') : t('páginas', 'pages')) +
+        ' · ' +
+        modelLabel(db.model);
+    final actions = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final (i, action) in items.indexed)
+          control(
+            action.$1,
+            action.$2,
+            () => chooseTool(i),
+            label: wide,
+            active: tool == i,
+          ),
+      ],
+    );
+    final style = TextStyle(fontSize: 13, color: p.soft);
+    Widget stat(String hint, VoidCallback action, List<Widget> children) =>
+        Tooltip(
+          message: hint,
+          child: InkWell(
+            onTap: action,
+            borderRadius: BorderRadius.circular(6),
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: compact ? 3 : 7,
+                vertical: 9,
+              ),
+              child: Row(mainAxisSize: MainAxisSize.min, children: children),
+            ),
+          ),
+        );
+    final stats = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        stat(t('Contagem de palavras', 'Word count'), models, [
+          if (compact) const Icon(Icons.notes, size: 16),
+          Text(count, style: style),
+        ]),
+        stat('$readingTitle · $level', readingDetails, [
+          Icon(Icons.speed_outlined, size: 16, color: p.accent),
+          const SizedBox(width: 5),
+          Text(
+            compact ? scoreText : 'Flesch $scoreText',
+            style: style.copyWith(color: p.accent, fontWeight: FontWeight.w600),
+          ),
+        ]),
+        if (!compact)
+          stat(t('Estimativa de páginas', 'Page estimate'), models, [
+            Text(estimate, style: style),
+            Icon(Icons.expand_more, size: 16, color: p.soft),
+          ]),
+      ],
+    );
+    return TextFieldTapRegion(
+      child: Container(
+        width: double.infinity,
+        padding: EdgeInsets.symmetric(
+          horizontal: width < 600 ? 4 : 15,
+          vertical: short || stacked ? 0 : 8,
+        ),
+        decoration: BoxDecoration(
+          border: Border(top: BorderSide(color: p.border)),
+        ),
+        child: stacked
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  FittedBox(fit: BoxFit.scaleDown, child: actions),
+                  FittedBox(fit: BoxFit.scaleDown, child: stats),
+                ],
+              )
+            : Row(
+                children: [
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: FittedBox(fit: BoxFit.scaleDown, child: actions),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth:
+                          width *
+                          (compact
+                              ? .36
+                              : wide
+                              ? .33
+                              : .53),
+                    ),
+                    child: FittedBox(fit: BoxFit.scaleDown, child: stats),
+                  ),
+                ],
+              ),
+      ),
+    );
+  }
+
+  Widget swatch(int tone) => Container(
+    width: 11,
+    height: 11,
+    decoration: BoxDecoration(
+      color: reviewColor(tone, p.dark, strong: true),
+      shape: BoxShape.circle,
+    ),
+  );
+
+  Future<void> chooseClasses() async {
+    final draft = classes.toSet();
+    final apply = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, update) => panel(
+          ctx,
+          t('Classes de palavras', 'Word classes'),
+          p,
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                t(
+                  'Categorias aproximadas. Uma palavra pode pertencer a mais de uma classe.',
+                  'Approximate categories. A word can belong to more than one class.',
+                ),
+                style: TextStyle(color: p.soft),
+              ),
+              Row(
+                children: [
+                  TextButton(
+                    onPressed: () =>
+                        update(() => draft.addAll(WordClass.values)),
+                    child: Text(t('Todas', 'All')),
+                  ),
+                  TextButton(
+                    onPressed: () => update(draft.clear),
+                    child: Text(t('Limpar', 'Clear')),
+                  ),
+                ],
+              ),
+              for (final pos in WordClass.values)
+                CheckboxListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 6),
+                  dense: true,
+                  secondary: swatch(pos.index),
+                  title: Text(
+                    categories[pos.index],
+                    style: TextStyle(fontSize: 16, color: p.ink),
+                  ),
+                  value: draft.contains(pos),
+                  onChanged: (value) => update(() {
+                    if (value == true) {
+                      draft.add(pos);
+                    } else {
+                      draft.remove(pos);
+                    }
+                  }),
+                ),
+              const SizedBox(height: 10),
+              Align(
+                alignment: Alignment.centerRight,
+                child: FilledButton(
+                  onPressed: draft.isEmpty
+                      ? null
+                      : () => Navigator.pop(ctx, true),
+                  child: Text(t('Aplicar', 'Apply')),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (apply != true || !mounted) return;
+    classes = draft;
+    review();
+  }
+
+  Future<void> chooseFilter() async {
+    final isIssue = tool == 3;
+    final options = isIssue ? problems : lengths;
+    final current = isIssue ? issue.index : lengthFilter.index;
+    final picked = await showDialog<int>(
+      context: context,
+      builder: (ctx) => panel(
+        ctx,
+        isIssue ? issueTitle : lengthTitle,
+        p,
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final (i, option) in options.indexed)
+              ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 6),
+                selected: current == i,
+                selectedTileColor: p.active,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                leading: isIssue ? swatch(i) : null,
+                title: Text(
+                  option.$1,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                subtitle: Text(
+                  option.$2,
+                  style: TextStyle(color: p.soft, fontSize: 13),
+                ),
+                trailing: current == i
+                    ? Icon(Icons.check, size: 19, color: p.accent)
+                    : null,
+                onTap: () => Navigator.pop(ctx, i),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || picked == null) return;
+    if (isIssue) {
+      issue = Issue.values[picked];
+    } else {
+      lengthFilter = LengthFilter.values[picked];
+    }
+    review();
+  }
+
+  Widget resultOptions(double width) {
+    if (tool == 0) {
+      return control(
+        Icons.info_outline,
+        t('Como funciona a revisão', 'About proofreading'),
+        () => menu(
+          t('Ortografia e gramática', 'Spelling and grammar'),
+          [],
+          description: t(
+            'Vermelho indica ortografia. Azul indica possíveis problemas de concordância, pontuação ou construção. Selecione um resultado para ver as sugestões. O UDPipe e as regras locais funcionam offline e podem falhar.',
+            'Red marks spelling. Blue marks possible agreement, punctuation or phrasing issues. Select a result to see suggestions. UDPipe and local rules work offline and may miss errors.',
+          ),
+        ),
+      );
+    }
+    if (tool == 1) {
+      final hide = db.prefs['hideCommon'] != 'no';
+      final group = db.prefs['groupForms'] == 'yes';
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          control(
+            hide ? Icons.filter_alt : Icons.filter_alt_off_outlined,
+            t('Ocultar palavras comuns', 'Hide common words'),
+            () {
+              prefer('hideCommon', hide ? 'no' : 'yes');
+              review();
+            },
+            active: hide,
+            label: width > 650,
+          ),
+          control(
+            Icons.account_tree_outlined,
+            t('Agrupar flexões', 'Group word forms'),
+            () {
+              prefer('groupForms', group ? 'no' : 'yes');
+              review();
+            },
+            active: group,
+            label: width > 900,
+          ),
+          if (isolated != null)
+            control(Icons.layers_outlined, t('Mostrar todas', 'Show all'), () {
+              isolated = null;
+              paintFindings();
+              refresh();
+            }, label: width > 1000),
+        ],
+      );
+    }
+    final label = tool == 2
+        ? classes.length == WordClass.values.length
+              ? t('Todas as classes', 'All classes')
+              : classes.length == 1
+              ? categories[classes.first.index]
+              : classes.length.toString() + t(' classes', ' classes')
+        : tool == 3
+        ? problems[issue.index].$1
+        : lengths[lengthFilter.index].$1;
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: math.min(250, width * .42)),
+      child: TextButton(
+        onPressed: tool == 2 ? chooseClasses : chooseFilter,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+            ),
+            const Icon(Icons.expand_more, size: 17),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget chip(Finding match, double width) {
+    final selected = match.word == isolated;
+    final muted = isolated != null && !selected;
+    final name = match.label ?? match.word;
+    final total = match.ranges.length;
+    final hint = tool == 2 ? categories[match.tone] : match.note ?? match.word;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.only(right: 6),
+        child: Tooltip(
+          message: hint,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: math.min(260, width * .40)),
+            child: TextButton(
+              onPressed: () => reveal(match),
+              style: TextButton.styleFrom(
+                backgroundColor: muted || tool == 0
+                    ? p.side
+                    : reviewColor(match.tone, p.dark),
+                foregroundColor: muted ? p.soft : p.ink,
+                side: selected ? BorderSide(color: p.accent, width: 1.5) : null,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(7),
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (tool == 0) ...[
+                    Icon(
+                      match.note == null ? Icons.spellcheck : Icons.edit_note,
+                      size: 17,
+                      color: match.note == null
+                          ? const Color(0xffd55850)
+                          : const Color(0xff448ecc),
+                    ),
+                    const SizedBox(width: 5),
+                  ],
+                  Flexible(
+                    child: Text(
+                      name + (total > 1 ? ' × $total' : ''),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget results(double width, bool short) => TextFieldTapRegion(
+    child: Container(
+      height: short ? 44 : 56,
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: p.border)),
+      ),
+      padding: EdgeInsets.symmetric(horizontal: width < 555 ? 4 : 14),
+      child: Row(
+        children: [
+          if (parserUnavailable)
+            control(
+              Icons.warning_amber_outlined,
+              t('Revisão básica', 'Basic review'),
+              () => menu(
+                t('Revisão básica', 'Basic review'),
+                [],
+                description: t(
+                  'O UDPipe não pôde analisar este texto. As regras locais continuam ativas. O agrupamento de flexões está indisponível.',
+                  'UDPipe could not analyze this text. Local rules are still active. Grouping by word form is unavailable.',
+                ),
+              ),
+            ),
+          resultOptions(width),
+          const SizedBox(width: 6),
+          Expanded(
+            child: checking
+                ? Align(
+                    alignment: Alignment.centerLeft,
+                    child: SizedBox.square(
+                      dimension: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: p.accent,
+                      ),
+                    ),
+                  )
+                : findings.isEmpty
+                ? Text(
+                    t('Nenhuma ocorrência.', 'No matches.'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 13, color: p.soft),
+                  )
+                : Listener(
+                    onPointerSignal: (event) {
+                      if (event is PointerScrollEvent &&
+                          resultScroll.hasClients &&
+                          event.scrollDelta.dy != 0) {
+                        final pos = resultScroll.position;
+                        resultScroll.jumpTo(
+                          (pos.pixels + event.scrollDelta.dy).clamp(
+                            0,
+                            pos.maxScrollExtent,
+                          ),
+                        );
+                      }
+                    },
+                    child: ListView.builder(
+                      controller: resultScroll,
+                      scrollDirection: Axis.horizontal,
+                      itemCount: findings.length,
+                      itemBuilder: (_, i) => chip(findings[i], width),
+                    ),
+                  ),
+          ),
+          control(Icons.close, t('Fechar', 'Close'), () => chooseTool(tool)),
+        ],
+      ),
+    ),
+  );
+}

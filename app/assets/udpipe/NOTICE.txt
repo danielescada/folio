@@ -1,0 +1,43 @@
+UDPipe 1.4.0
+Copyright © Institute of Formal and Applied Linguistics, Faculty of Mathematics
+and Physics, Charles University in Prague. Authors Milan Straka and Jana Straková.
+Distributed under Mozilla Public License 2.0. See MPL-2.0.txt.
+
+The original source code is freely available at
+https://github.com/ufal/udpipe/tree/v1.4.0
+Fólio includes the unmodified header and the source amalgamation produced
+with "make -C src_lib_only udpipe.cpp" in app/native/udpipe. The Fólio
+adapter is a separate source file. No changes were made to UDPipe itself.
+
+Linguistic models by BNOSAC, Universal Dependencies 2.1, 2018-01-11
+https://github.com/bnosac/udpipe.models.ud/tree/1fe8235746b37af642c906c2fb6080cf65013306
+
+The following files are redistributed without modification, with shorter
+filenames. Creative Commons Attribution-ShareAlike 4.0 International.
+https://creativecommons.org/licenses/by-sa/4.0/
+See CC-BY-SA-4.0.txt for the complete license.
+
+english.udpipe
+Original english-ud-2.1-20180111.udpipe
+SHA-256 20432a6f87b1f258927207b8fbd2dc21ebff9722b381b7a36cef34c8c9a380dc
+
+portuguese.udpipe
+Original portuguese-ud-2.1-20180111.udpipe
+SHA-256 476c5d0d3f435449a4d42629259d0925dfdcd4da71f9175b88e892a6d09d4345
+
+BNOSAC — english — CREDITS.md
+To build the model, we used 
+
+- The udpipe R package, released under the Mozilla Public License Version 2.0
+- the Fasttext word vectors available at https://github.com/facebookresearch/fastText/blob/master/pretrained-vectors.md which were released under the Creative Commons Attribution-Share-Alike License 3.0. (P. Bojanowski\*, E. Grave\*, A. Joulin, T. Mikolov, [*Enriching Word Vectors with Subword Information*](https://arxiv.org/abs/1607.04606))
+- Data from universal dependencies, namely https://github.com/UniversalDependencies/UD_English which was released under Creative Commons Attribution-ShareAlike 4.0 International License
+
+
+BNOSAC — portuguese — CREDITS.md
+To build the model, we used 
+
+- The udpipe R package, released under the Mozilla Public License Version 2.0
+- the Fasttext word vectors available at https://github.com/facebookresearch/fastText/blob/master/pretrained-vectors.md which were released under the Creative Commons Attribution-Share-Alike License 3.0. (P. Bojanowski\*, E. Grave\*, A. Joulin, T. Mikolov, [*Enriching Word Vectors with Subword Information*](https://arxiv.org/abs/1607.04606))
+- Data from universal dependencies, namely https://github.com/UniversalDependencies/UD_Portuguese which was released under Creative Commons Attribution-ShareAlike 4.0 International License
+
+

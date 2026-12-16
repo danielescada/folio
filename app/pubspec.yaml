@@ -1,0 +1,42 @@
+name: writer
+description: Fólio, editor Markdown para escrita criativa
+publish_to: none
+version: 0.10.0+10
+environment:
+  sdk: ">=3.10.0 <4.0.0"
+dependencies:
+  material_ui: ^1.13.0
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  dbus: ^0.8.1
+  ffi: ^2.2.0
+  crypto: ^3.0.7
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/dictionaries/
+    - assets/udpipe/
+    - assets/cloud/
+    - assets/fonts/LICENSE.md
+    - assets/fonts/SANS-LICENSE.md
+  fonts:
+    - family: SourceSerif
+      fonts:
+        - asset: assets/fonts/SourceSerif4-Regular.otf
+        - asset: assets/fonts/SourceSerif4-Bold.otf
+          weight: 700
+        - asset: assets/fonts/SourceSerif4-It.otf
+          style: italic
+        - asset: assets/fonts/SourceSerif4-BoldIt.otf
+          style: italic
+          weight: 700
+    - family: SourceSans
+      fonts:
+        - asset: assets/fonts/SourceSans3-Regular.otf
+        - asset: assets/fonts/SourceSans3-Semibold.otf
+          weight: 600

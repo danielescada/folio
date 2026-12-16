@@ -1,0 +1,6 @@
+# github.com/t3rm1n4l/go-mega v0.0.0-20261202162641-a908fc347dec
+## explicit; go 1.24.0
+github.com/t3rm1n4l/go-mega
+# golang.org/x/crypto v0.45.0
+## explicit; go 1.24.0
+golang.org/x/crypto/pbkdf2

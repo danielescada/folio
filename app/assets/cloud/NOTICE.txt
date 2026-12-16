@@ -1,0 +1,10 @@
+Fólio uses the Go standard library (BSD license), golang.org/x/crypto
+v0.45.0 (BSD license) and go-mega by Sarath Lakshman and contributors
+(MIT license, https://github.com/t3rm1n4l/go-mega/commit/a908fc347dec020b4033ce30fbd6502dd8c3c0c7).
+See the adjacent license files. The vendored version skips the persistent
+event polling loop and the initial wait for it. Each manual sync reads a
+fresh directory listing.
+
+The Android app uses com.google.android.gms:play-services-auth:21.5.1
+for Google account authorization. Google Play services terms apply.
+https://developers.google.com/android/guides/terms

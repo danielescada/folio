@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Fólio
+Comment=Editor Markdown para escrita criativa
+Exec=AppRun
+Icon=org.folio.writer
+StartupWMClass=org.folio.writer
+Terminal=false
+Categories=Utility;TextEditor;
