@@ -1,42 +1,44 @@
 # Desenvolvimento do Fólio
 
-[Guia do Fólio](guide.pt-BR.md) · [Sincronização](sync.pt-BR.md) · [English](development.en.md)
+[English](development.en.md) · [Início](../README.pt-BR.md) · [Escrita](guide.pt-BR.md) · [Revisão](review.pt-BR.md) · [Sincronização](sync.pt-BR.md) · **Desenvolvimento**
 
-O editor usa Dart e Flutter. A interface e a edição de texto funcionam sem WebView, Python ou servidor local. Para usar o app sem compilar, baixe a [versão 0.0.2](https://github.com/danielescada/folio/releases/tag/0.0.2).
+Para escrever no Fólio, [baixe o aplicativo](https://github.com/danielescada/folio/releases/tag/0.0.2). Para compilar o projeto, comece pela preparação abaixo.
 
-[Preparação](#preparação) · [Linux e testes nativos](#linux-e-testes-nativos) · [Android](#android) · [Estrutura](#estrutura) · [Revisão offline](#revisão-offline) · [Dados](#dados) · [Licenças](#licenças-e-créditos)
+[Preparação](#preparação) · [Linux](#linux-e-testes-nativos) · [AppImage](#gerar-o-appimage) · [Android](#android) · [Código](#estrutura) · [Dados](#dados) · [Licenças](#licenças-e-créditos)
 
 ## Preparação
 
-Os comandos abaixo partem de uma cópia do repositório em Linux x86-64. Use o Flutter 3.50.3 indicado em [app/.fvmrc](../app/.fvmrc). Para compilar o cliente MEGA, coloque o Go 1.24 ou posterior no `PATH`. As dependências Go já estão no projeto.
+Os comandos deste guia usam Linux x86-64. O editor e a interface usam Dart e Flutter. A compilação inclui o UDPipe em C++ e o cliente MEGA em Go. O editor funciona sem WebView, Python ou servidor local.
 
-Na raiz do repositório, entre em `app/`. Execute os demais comandos deste guia nessa pasta.
+1. Instale Git, Go 1.24 ou posterior e a versão do Flutter [indicada no projeto](../app/.fvmrc), atualmente 3.50.3. Confira se `flutter` e `go` estão no `PATH`. As dependências Go já vêm no repositório.
+2. Baixe o código e entre na pasta do app. Se já tem uma cópia local, execute `cd app` na raiz do projeto.
 
 ```sh
-cd app
+git clone https://github.com/danielescada/folio.git
+cd folio/app
+```
+
+**Execute todos os comandos a seguir em `app/`.** Comece pelas verificações básicas.
+
+```sh
 flutter pub get
 flutter analyze
 flutter test
 ```
 
-A suíte padrão cobre edição, atalhos, layouts, revisão básica e armazenamento. Pode rodar antes da compilação nativa. O [teste de integração](../app/test/sync_integration_test.dart) usa três bibliotecas temporárias e combina o protocolo Bluetooth em uma conexão local, uma pasta compartilhada e um serviço de nuvem em memória. Ele verifica conflitos, exclusões e repetições da mesma troca.
+Esses testes cobrem edição, telas, armazenamento, revisão básica e sincronização simulada. Eles podem rodar antes da compilação das bibliotecas nativas.
 
 ## Linux e testes nativos
 
-Instale as ferramentas de desenvolvimento do Flutter para Linux, Bash, CMake, Ninja, compiladores C e C++ e os arquivos de desenvolvimento do GTK 3. Compile antes de executar os testes nativos.
+Instale o ambiente de desenvolvimento do Flutter para Linux, incluindo Bash, CMake, Ninja, compiladores C e C++ e os arquivos de desenvolvimento do GTK 3.
 
 ```sh
 flutter build linux --release
-lib="$PWD/build/linux/x64/release/bundle/lib"
-flutter test --no-pub \
-  --dart-define=FOLIO_UDPIPE_LIB="$lib/libfolio_udpipe.so" \
-  --dart-define=FOLIO_MEGA_LIB="$lib/libfolio_mega.so" \
-  test test_native
 ```
 
-O comando acima repete os testes gerais com as bibliotecas compiladas e inclui os testes específicos de UDPipe e MEGA. Para executar apenas os testes nativos, use `test_native` como único diretório no fim do comando.
+### Abrir com uma biblioteca temporária
 
-Para testar a interface sem abrir seus livros, feche o Fólio e inicie uma biblioteca separada em uma pasta temporária. O terminal mostra o caminho para você encontrá-la depois.
+Feche o Fólio antes de começar. Os comandos criam uma pasta vazia para os dados de teste, mostram o caminho no terminal e abrem o app compilado.
 
 ```sh
 test_home="$(mktemp -d)"
@@ -44,25 +46,39 @@ printf '%s\n' "$test_home"
 FOLIO_HOME="$test_home" ./build/linux/x64/release/bundle/writer
 ```
 
+### Testar as bibliotecas compiladas
+
+```sh
+lib="$PWD/build/linux/x64/release/bundle/lib"
+flutter test --no-pub \
+  --dart-define=FOLIO_UDPIPE_LIB="$lib/libfolio_udpipe.so" \
+  --dart-define=FOLIO_MEGA_LIB="$lib/libfolio_mega.so" \
+  test test_native
+```
+
+Esse comando executa as duas suítes. Para rodar apenas os testes nativos, troque `test test_native` por `test_native`.
+
+O [teste de integração](../app/test/sync_integration_test.dart) conecta três bibliotecas temporárias. Ele verifica o protocolo Bluetooth em conexões locais, uma pasta compartilhada e uma nuvem em memória. A troca por rádio e o acesso a contas reais precisam de testes separados.
+
 ### Gerar o AppImage
 
-Instale `rsvg-convert`. Defina `APPIMAGETOOL` com o caminho do empacotador e `APPIMAGE_RUNTIME` com o caminho do runtime x86-64. Depois da compilação Linux, execute o [script de empacotamento](../app/linux/appimage/build.sh).
+Instale `rsvg-convert`. Defina `APPIMAGETOOL` com o caminho do executável do empacotador e `APPIMAGE_RUNTIME` com o caminho do runtime x86-64. Compile a versão Linux e rode o [script de empacotamento](../app/linux/appimage/build.sh).
 
 ```sh
 ./linux/appimage/build.sh
 ```
 
-O script lê a versão em [pubspec.yaml](../app/pubspec.yaml) e grava `../releases/Folio-x86_64.AppImage`. Se já existir um arquivo com esse nome, ele será substituído.
+O script lê a versão em [pubspec.yaml](../app/pubspec.yaml) e substitui `../releases/Folio-x86_64.AppImage` se o arquivo já existir.
 
 ## Android
 
-Para a versão 0.0.2, testamos a compilação com JDK 25, Android SDK 36, Build Tools 36.0.0 e NDK 28.2.13676358. O Gradle usa o Google Play Services para a autorização do Drive.
+A compilação da versão 0.0.2 usou JDK 25, Android SDK 36, Build Tools 36.0.0 e NDK 28.2.13676358. O Gradle inclui o Google Play Services para autorizar o acesso ao Drive.
 
 ```sh
 flutter build apk --release
 ```
 
-O APK fica em `build/app/outputs/flutter-apk/app-release.apk`. Para preparar uma cópia local com o nome usado na distribuição, execute os comandos abaixo. A opção `-n` preserva um APK que já esteja na pasta.
+O APK fica em `build/app/outputs/flutter-apk/app-release.apk`. Para copiá-lo sem sobrescrever uma compilação anterior, use os comandos abaixo.
 
 ```sh
 mkdir -p ../releases
@@ -71,47 +87,54 @@ cp -n build/app/outputs/flutter-apk/app-release.apk ../releases/Folio-Android.ap
 
 ### Assinatura
 
-Sem `../signing/local.p12`, o Gradle usa a chave de depuração até no modo release. Esse APK não atualiza a instalação distribuída pelo projeto.
+**Sem uma chave local, até a compilação de distribuição usa a chave de depuração.** Esse APK não atualiza uma instalação assinada com a chave oficial do projeto.
 
-Para assinar sua própria distribuição, use `../signing/local.p12` e `../signing/local.properties`. O segundo arquivo contém `storePassword`, `keyAlias` e `keyPassword`. Guarde uma cópia protegida dos dois arquivos fora do Git. Atualizações precisam de uma assinatura compatível com a instalação existente.
+Para distribuir sua própria versão, guarde estes arquivos fora do Git e mantenha uma cópia de segurança protegida.
+
+- `../signing/local.p12` guarda a chave de assinatura.
+- `../signing/local.properties` define `storePassword`, `keyAlias` e `keyPassword`.
 
 ## Estrutura
 
-| Caminho | Onde trabalhar |
+| Para trabalhar em… | Comece por |
 | --- | --- |
-| [lib/main.dart](../app/lib/main.dart) e [lib/editor](../app/lib/editor/) | Inicialização, editor Markdown, menus, temas e destaques. |
-| [lib/library](../app/lib/library/) | Livros, notas, arquivos locais, revisões e conflitos. |
-| [lib/review](../app/lib/review/) | Dicionários, gramática, análise de frases e estatísticas. |
-| [lib/sync](../app/lib/sync/) | Bluetooth, autorização e serviços de nuvem. |
-| [assets](../app/assets/) e [native](../app/native/) | Fontes, dicionários, modelos, UDPipe e cliente MEGA. |
-| [linux](../app/linux/) e [android](../app/android/) | Integração com o sistema, seleção de arquivos e compilação. |
-| [test](../app/test/) e [test_native](../app/test_native/) | Testes gerais e testes com bibliotecas compiladas. |
+| Inicialização, edição, menus e destaques | [main.dart](../app/lib/main.dart) e [editor](../app/lib/editor/) |
+| Livros, notas, armazenamento e conflitos | [library](../app/lib/library/) |
+| Gramática, classes e contagens | [review](../app/lib/review/) |
+| Bluetooth e autorização na nuvem | [sync](../app/lib/sync/) |
+| Fontes, dicionários, modelos e código nativo | [assets](../app/assets/) e [native](../app/native/) |
+| Seletores de arquivos e compilação por plataforma | [linux](../app/linux/) e [android](../app/android/) |
+| Testes de regressão | [test](../app/test/) e [test_native](../app/test_native/) |
 
 ## Revisão offline
 
-Os pacotes incluem os dicionários VERO e SCOWL e os modelos de português e inglês. O Dart acessa a biblioteca C++ do UDPipe via FFI. O Linux usa CMake e o Android usa `ndk-build`.
+Os dois pacotes trazem os dicionários VERO e SCOWL e os modelos do UDPipe para português e inglês. O Dart chama o [adaptador em C++](../app/native/folio_udpipe.cpp) via FFI. O Linux usa CMake e o Android usa `ndk-build`.
 
-O idioma em **Configurações** determina o modelo. A primeira análise pode demorar mais. O Fólio carrega o modelo em segundo plano, reaproveita parágrafos sem alterações e libera o modelo após três minutos de inatividade.
-
-| Ferramenta | O que o modelo faz |
+| Ferramenta | Como usa o UDPipe |
 | --- | --- |
-| Extensão das frases | Separa o texto em frases. |
+| Extensão das frases | Identifica os limites das frases. |
 | Classes e Agrupar flexões | Identifica classes e formas de dicionário. |
-| Gramática, voz passiva, pronomes vagos e SVO | Relaciona as palavras na frase para orientar as regras de revisão. |
+| Gramática, voz passiva, pronomes vagos e SVO | Usa as relações entre palavras para analisar a frase. |
 
-Em frases com mais de 160 unidades sintáticas, o modelo ainda classifica as palavras, mas pula a análise das relações entre elas. Se o modelo falhar, a **Revisão básica** usa regras locais e desativa o agrupamento de flexões.
+O idioma em **Configurações** determina qual modelo usar. A [análise em segundo plano](../app/lib/review/udpipe.dart) carrega um modelo por vez, reaproveita parágrafos sem alterações e libera o modelo após três minutos de inatividade. Acima de 160 palavras sintáticas por frase, o UDPipe classifica as palavras e pula a análise de dependências.
 
-O índice Flesch usa uma estimativa própria de frases e sílabas. A contagem pode diferir da análise do UDPipe. Consulte as [fórmulas para inglês e português brasileiro](https://www.ufsm.br/app/uploads/sites/341/2024/10/guia-de-linguagem-simples.pdf#page=56) e a [escala em inglês](https://assets.publishing.service.gov.uk/media/5a82217fe5274a2e8ab57a73/0305_SimonAllan_et_al_using_readability_formulae_for_examination_questions.pdf#page=5).
+Se o modelo falhar, a **Revisão básica** usa regras locais e desativa o agrupamento de flexões. O [índice Flesch](../app/lib/review/reading.dart) estima frases e sílabas de forma independente. Consulte as [fórmulas para inglês e português brasileiro](https://www.ufsm.br/app/uploads/sites/341/2024/10/guia-de-linguagem-simples.pdf#page=56) e a [escala em inglês](https://assets.publishing.service.gov.uk/media/5a82217fe5274a2e8ab57a73/0305_SimonAllan_et_al_using_readability_formulae_for_examination_questions.pdf#page=5).
 
 ## Dados
 
-- **Biblioteca** — O Linux usa `~/.local/share/folio/` ou `FOLIO_HOME`. O Android usa a pasta privada do app. Os arquivos principais são `library.json` e `settings.json`.
-- **Recuperação no Linux** — O app grava `library.json` antes de atualizar os arquivos gerados em `Markdown/`. O marcador `markdown.pending` indica uma atualização incompleta. Ao abrir ou salvar novamente, o app tenta reconstruir as cópias a partir de `library.json`.
-- **Configurações** — Se `settings.json` tiver JSON inválido, o app pode abrir os textos com as opções padrão. Antes de gravar uma nova preferência, preserva o arquivo inválido em `settings.invalid-<id>.json`. Uma falha de leitura da biblioteca abre uma tela de recuperação e preserva o original.
-- **Exclusão** — O Fólio remove a cópia Markdown gerada no Linux e guarda identificadores e revisões sem título nem corpo. Isso evita que uma sincronização antiga restaure o conteúdo apagado.
-- **Bluetooth** — O Android anuncia o serviço por SDP. O Linux usa BlueZ via D-Bus e sockets L2CAP e RFCOMM. Entre computadores Linux, o canal RFCOMM é 19. Os testes do protocolo FOL1 cobrem leituras parciais, desconexões, conflitos e confirmação após a gravação.
-- **Nuvem** — A compilação aceita os identificadores públicos `--dart-define=DROPBOX_APP_KEY=...` e `--dart-define=ONEDRIVE_CLIENT_ID=...`. No Linux, o Google Drive recebe a resposta de login em uma porta temporária de `127.0.0.1`.
-- **Autorizações** — O Fólio usa o chaveiro do Linux via `secret-tool` ou criptografia vinculada ao Android Keystore para guardar autorizações renováveis. O MEGA mantém a sessão na memória.
+O Linux usa `~/.local/share/folio/` ou `FOLIO_HOME`. O Android usa a pasta privada do app.
+
+- **Biblioteca** — `library.json` guarda os livros e as notas. Se a leitura falhar, o Fólio preserva o arquivo e permite tentar de novo.
+- **Preferências** — Se `settings.json` contiver JSON inválido, o Fólio abre com as opções padrão. Antes de gravar novas preferências, guarda o original em `settings.invalid-<id>.json`.
+- **Cópias no Linux** — O app gera os arquivos em `Markdown/`. Se encontrar `markdown.pending`, tenta concluir a atualização ao abrir ou salvar. Edite as notas pelo app para preservar as alterações.
+
+A exclusão permanente remove o texto da biblioteca e dos arquivos gerados. Para evitar que uma cópia antiga restaure o conteúdo, o Fólio guarda os identificadores do item e de suas revisões, sem título nem texto.
+
+### Implementação da sincronização
+
+- **Bluetooth** — O Android anuncia o serviço por SDP. O Linux usa BlueZ via D-Bus e sockets L2CAP e RFCOMM. Entre computadores Linux, o canal RFCOMM é 19. Consulte os [testes do protocolo FOL1](../app/test/protocol_test.dart).
+- **Nuvem** — Para incluir identificadores públicos na compilação, use `--dart-define=DROPBOX_APP_KEY=...` e `--dart-define=ONEDRIVE_CLIENT_ID=...`. No Linux, o Google Drive usa uma porta temporária em `127.0.0.1` para retornar a autorização.
+- **Credenciais** — O Fólio guarda autorizações renováveis no chaveiro do Linux via `secret-tool` ou as criptografa com uma chave do Android Keystore. A sessão do MEGA fica na memória.
 
 ## Licenças e créditos
 
@@ -119,7 +142,7 @@ O código próprio do Fólio usa a [licença MIT](../LICENSE). Os textos pertenc
 
 - [UDPipe 1.4.0](https://github.com/ufal/udpipe/tree/v1.4.0) usa MPL 2.0. Os modelos BNOSAC UD 2.1 de 11 de janeiro de 2018 usam CC BY-SA 4.0. Consulte os [créditos e identificadores dos modelos](../app/assets/udpipe/NOTICE.txt).
 - A Adobe fornece [Source Serif 4](https://github.com/adobe-fonts/source-serif) e [Source Sans 3](https://github.com/adobe-fonts/source-sans). As outras fontes vêm do Google Fonts ([Atkinson Hyperlegible Next](https://github.com/google/fonts/tree/main/ofl/atkinsonhyperlegiblenext), [EB Garamond](https://github.com/google/fonts/tree/main/ofl/ebgaramond), [IBM Plex Mono](https://github.com/google/fonts/tree/main/ofl/ibmplexmono) e [Literata](https://github.com/google/fonts/tree/main/ofl/literata)). O app inclui os [arquivos e as licenças SIL OFL 1.1](../app/assets/fonts/).
-- Os [dicionários](../app/assets/dictionaries/) e o [cliente MEGA](../app/assets/cloud/NOTICE.txt) têm licenças próprias.
+- Os [dicionários](../app/assets/dictionaries/), o [cliente MEGA e as bibliotecas de login no Android](../app/assets/cloud/NOTICE.txt) têm licenças próprias.
 - Os ícones dos serviços usam referências visuais de [Dropbox](https://commons.wikimedia.org/wiki/File:Dropbox_Icon.svg), [Google Drive](https://commons.wikimedia.org/wiki/File:Google_Drive_icon_%282020%29.svg), [MEGA](https://commons.wikimedia.org/wiki/File:Mega_logo.svg) e [OneDrive](https://commons.wikimedia.org/wiki/File:Microsoft_Office_OneDrive_%282019%E2%80%932025%29.svg).
 
-[Voltar ao guia](guide.pt-BR.md)
+[Voltar ao início](#desenvolvimento-do-fólio) · [Guia de uso](guide.pt-BR.md)

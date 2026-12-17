@@ -1,42 +1,44 @@
 # Folio development
 
-[User guide](guide.en.md) · [Sync](sync.md) · [Português](development.pt-BR.md)
+[Português](development.pt-BR.md) · [Home](../README.md) · [Writing](guide.en.md) · [Review](review.en.md) · [Sync](sync.md) · **Development**
 
-Folio uses Dart and Flutter. The interface and text editor run without a WebView, Python, or a local server. To use the app without building it, download [version 0.0.2](https://github.com/danielescada/folio/releases/tag/0.0.2).
+To write with Folio, [download the app](https://github.com/danielescada/folio/releases/tag/0.0.2). To build it, start with the setup below.
 
-[Setup](#setup) · [Linux and native tests](#linux-and-native-tests) · [Android](#android) · [Project structure](#project-structure) · [Offline review](#offline-review) · [Data](#data) · [Licenses](#licenses-and-credits)
+[Setup](#setup) · [Linux](#linux-and-native-tests) · [AppImage](#build-the-appimage) · [Android](#android) · [Code](#project-structure) · [Data](#data) · [Licenses](#licenses-and-credits)
 
 ## Setup
 
-These commands assume a local checkout on Linux x86-64. Use Flutter 3.50.3 as specified in [app/.fvmrc](../app/.fvmrc). To build the MEGA client, put Go 1.24 or later on your `PATH`. The repository includes the Go dependencies.
+These instructions use a Linux x86-64 host. The editor and interface use Dart and Flutter. The build also compiles UDPipe in C++ and the MEGA client in Go. The editor runs without a WebView, Python, or a local server.
 
-From the repository root, change into `app/`. Run the remaining commands in this guide from that directory.
+1. Install Git, Go 1.24 or later, and the [Flutter version specified by the project](../app/.fvmrc), currently 3.50.3. Make sure `flutter` and `go` are on your `PATH`. The repository includes the Go dependencies.
+2. Get the code and enter the app directory. If you already have a checkout, run `cd app` from the repository root.
 
 ```sh
-cd app
+git clone https://github.com/danielescada/folio.git
+cd folio/app
+```
+
+**Run every command below from `app/`.** Start with the standard checks.
+
+```sh
 flutter pub get
 flutter analyze
 flutter test
 ```
 
-The standard suite covers editing, shortcuts, layouts, basic review, and storage. You can run it before building the native libraries. The [integration test](../app/test/sync_integration_test.dart) uses three temporary libraries and combines the Bluetooth protocol over a local connection, a shared folder, and an in-memory cloud service. It checks conflicts, deletions, and repeated exchanges.
+These tests cover editing, layouts, storage, basic review, and simulated sync. They can run before the native libraries are built.
 
 ## Linux and native tests
 
-Install the Flutter Linux desktop toolchain, Bash, CMake, Ninja, C and C++ compilers, and GTK 3 development files. Build the app before running the native tests.
+Install the Flutter Linux desktop toolchain, including Bash, CMake, Ninja, C and C++ compilers, and GTK 3 development files.
 
 ```sh
 flutter build linux --release
-lib="$PWD/build/linux/x64/release/bundle/lib"
-flutter test --no-pub \
-  --dart-define=FOLIO_UDPIPE_LIB="$lib/libfolio_udpipe.so" \
-  --dart-define=FOLIO_MEGA_LIB="$lib/libfolio_mega.so" \
-  test test_native
 ```
 
-This command repeats the standard suite with the compiled libraries and includes the UDPipe and MEGA tests. To run the native tests alone, use `test_native` as the only directory at the end of the command.
+### Run with a temporary library
 
-To test the interface without opening your own books, close Folio and start a separate library in a temporary directory. The terminal prints the path so you can find the library later.
+Close any running copy of Folio first. This starts the built app with an empty data directory. The terminal prints the directory so you can inspect it afterwards.
 
 ```sh
 test_home="$(mktemp -d)"
@@ -44,25 +46,39 @@ printf '%s\n' "$test_home"
 FOLIO_HOME="$test_home" ./build/linux/x64/release/bundle/writer
 ```
 
+### Test the compiled libraries
+
+```sh
+lib="$PWD/build/linux/x64/release/bundle/lib"
+flutter test --no-pub \
+  --dart-define=FOLIO_UDPIPE_LIB="$lib/libfolio_udpipe.so" \
+  --dart-define=FOLIO_MEGA_LIB="$lib/libfolio_mega.so" \
+  test test_native
+```
+
+This runs both suites. For the native tests alone, replace `test test_native` with `test_native`.
+
+The [sync integration test](../app/test/sync_integration_test.dart) connects three temporary libraries. It exercises the Bluetooth protocol over local sockets, a shared folder, and an in-memory cloud service. Radio transfers and live cloud accounts need separate testing.
+
 ### Build the AppImage
 
-Install `rsvg-convert`. Set `APPIMAGETOOL` to the path of the packaging tool and `APPIMAGE_RUNTIME` to the path of the x86-64 runtime. After building for Linux, run the [packaging script](../app/linux/appimage/build.sh).
+Install `rsvg-convert`. Set `APPIMAGETOOL` to the packager executable and `APPIMAGE_RUNTIME` to the x86-64 runtime file. Build Linux first, then run the [packaging script](../app/linux/appimage/build.sh).
 
 ```sh
 ./linux/appimage/build.sh
 ```
 
-The script reads the version from [pubspec.yaml](../app/pubspec.yaml) and writes `../releases/Folio-x86_64.AppImage`. It replaces any existing file with that name.
+The script takes the version from [pubspec.yaml](../app/pubspec.yaml) and replaces `../releases/Folio-x86_64.AppImage` if it already exists.
 
 ## Android
 
-We tested the 0.0.2 build with JDK 25, Android SDK 36, Build Tools 36.0.0, and NDK 28.2.13676358. Gradle includes Google Play services for Drive authorization.
+The 0.0.2 build used JDK 25, Android SDK 36, Build Tools 36.0.0, and NDK 28.2.13676358. Gradle includes Google Play services for Drive authorization.
 
 ```sh
 flutter build apk --release
 ```
 
-The APK is in `build/app/outputs/flutter-apk/app-release.apk`. To make a local copy with the distribution filename, run the following commands. The `-n` option preserves an existing APK in that folder.
+The APK is at `build/app/outputs/flutter-apk/app-release.apk`. To copy it without overwriting a previous build, run the following commands.
 
 ```sh
 mkdir -p ../releases
@@ -71,47 +87,54 @@ cp -n build/app/outputs/flutter-apk/app-release.apk ../releases/Folio-Android.ap
 
 ### Signing
 
-Without `../signing/local.p12`, Gradle uses the debug key even for release builds. That APK cannot update the installation distributed by the project.
+**Without a local signing key, even a release build uses the debug key.** It cannot update an installation signed with the project’s official key.
 
-To sign your own distribution, use `../signing/local.p12` and `../signing/local.properties`. The second file contains `storePassword`, `keyAlias`, and `keyPassword`. Keep a secure backup of both files outside Git. Updates need a signature compatible with the installed app.
+For your own distribution, keep these files outside Git and back them up securely.
+
+- `../signing/local.p12` holds your signing key.
+- `../signing/local.properties` defines `storePassword`, `keyAlias`, and `keyPassword`.
 
 ## Project structure
 
-| Path | What lives here |
+| To work on… | Start here |
 | --- | --- |
-| [lib/main.dart](../app/lib/main.dart) and [lib/editor](../app/lib/editor/) | Startup, Markdown editor, menus, themes, and highlights. |
-| [lib/library](../app/lib/library/) | Books, notes, local files, revisions, and conflicts. |
-| [lib/review](../app/lib/review/) | Dictionaries, grammar, sentence analysis, and statistics. |
-| [lib/sync](../app/lib/sync/) | Bluetooth, authorization, and cloud services. |
-| [assets](../app/assets/) and [native](../app/native/) | Fonts, dictionaries, models, UDPipe, and the MEGA client. |
-| [linux](../app/linux/) and [android](../app/android/) | Platform integration, file pickers, and build configuration. |
-| [test](../app/test/) and [test_native](../app/test_native/) | Standard tests and tests that use compiled libraries. |
+| Startup, editing, menus, and highlights | [main.dart](../app/lib/main.dart) and [editor](../app/lib/editor/) |
+| Books, notes, storage, and conflicts | [library](../app/lib/library/) |
+| Grammar, word classes, and counts | [review](../app/lib/review/) |
+| Bluetooth and cloud authorization | [sync](../app/lib/sync/) |
+| Fonts, dictionaries, models, and native code | [assets](../app/assets/) and [native](../app/native/) |
+| File pickers and platform builds | [linux](../app/linux/) and [android](../app/android/) |
+| Regression tests | [test](../app/test/) and [test_native](../app/test_native/) |
 
 ## Offline review
 
-Both packages include the VERO and SCOWL dictionaries and the Portuguese and English models. Dart calls the UDPipe C++ library through FFI. Linux uses CMake and Android uses `ndk-build`.
+Both packages include VERO and SCOWL dictionaries and Portuguese and English UDPipe models. Dart calls the [C++ adapter](../app/native/folio_udpipe.cpp) through FFI. Linux builds it with CMake and Android with `ndk-build`.
 
-The language in **Settings** determines which model to use. The first analysis may take longer. Folio loads the model in the background, reuses results for unchanged paragraphs, and releases the model after three minutes of inactivity.
-
-| Tool | What the model does |
+| Tool | How it uses UDPipe |
 | --- | --- |
-| Sentence length | Splits text into sentences. |
-| Word classes and Group word forms | Identifies parts of speech and dictionary forms. |
-| Grammar, passive voice, loose pronouns, and SVO | Finds relationships between words to help the review rules evaluate the sentence. |
+| Sentence length | Finds sentence boundaries. |
+| Word classes and Group word forms | Finds parts of speech and dictionary forms. |
+| Grammar, passive voice, loose pronouns, and SVO | Uses relationships between words to check the sentence. |
 
-For sentences with more than 160 syntactic words, the model still tags words but skips dependency parsing. If the model fails, **Basic review** uses local rules and disables word form grouping.
+**Settings** selects the language. The [worker](../app/lib/review/udpipe.dart) loads one model at a time, reuses unchanged paragraphs, and releases the model after three idle minutes. For sentences over 160 syntactic words, UDPipe still tags words but skips dependency parsing.
 
-The Flesch score uses its own sentence and syllable estimates. Its counts can differ from UDPipe’s. See the [English and Brazilian Portuguese formulas](https://www.ufsm.br/app/uploads/sites/341/2024/10/guia-de-linguagem-simples.pdf#page=56) and the [English scale](https://assets.publishing.service.gov.uk/media/5a82217fe5274a2e8ab57a73/0305_SimonAllan_et_al_using_readability_formulae_for_examination_questions.pdf#page=5).
+If the model fails, **Basic review** uses local rules and disables word form grouping. [Reading ease](../app/lib/review/reading.dart) estimates sentences and syllables independently. See the [English and Brazilian Portuguese formulas](https://www.ufsm.br/app/uploads/sites/341/2024/10/guia-de-linguagem-simples.pdf#page=56) and the [English scale](https://assets.publishing.service.gov.uk/media/5a82217fe5274a2e8ab57a73/0305_SimonAllan_et_al_using_readability_formulae_for_examination_questions.pdf#page=5).
 
 ## Data
 
-- **Library** — Linux uses `~/.local/share/folio/` or `FOLIO_HOME`. Android uses the app’s private directory. The main files are `library.json` and `settings.json`.
-- **Linux recovery** — Folio saves `library.json` before updating the generated files in `Markdown/`. A `markdown.pending` marker indicates an unfinished update. On the next launch or save, Folio tries to rebuild the copies from `library.json`.
-- **Settings** — If `settings.json` contains invalid JSON, Folio can open the library with default settings. Before writing a new preference, it preserves the invalid file as `settings.invalid-<id>.json`. If the library itself fails to load, Folio shows a recovery screen and keeps the original file.
-- **Deletion** — Folio removes the generated Markdown copy on Linux and keeps identifiers and revisions without the title or body. This prevents old copies from restoring deleted content during sync.
-- **Bluetooth** — Android advertises the service over SDP. Linux uses BlueZ over D-Bus and L2CAP and RFCOMM sockets. Linux computers connect to one another on RFCOMM channel 19. FOL1 tests cover partial reads, disconnections, conflicts, and confirmation after saving.
-- **Cloud** — Builds accept public identifiers through `--dart-define=DROPBOX_APP_KEY=...` and `--dart-define=ONEDRIVE_CLIENT_ID=...`. On Linux, Google Drive sign-in returns to a temporary port on `127.0.0.1`.
-- **Authorization** — Folio stores renewable grants using the Linux keyring through `secret-tool` or encryption backed by Android Keystore. MEGA keeps its session in memory.
+Linux uses `~/.local/share/folio/` or `FOLIO_HOME`. Android uses the app’s private directory.
+
+- **Library** — `library.json` holds books and notes. If loading fails, Folio preserves the file and offers a retry.
+- **Preferences** — If `settings.json` contains invalid JSON, Folio opens with the defaults. Before writing new preferences, it keeps a copy of the original as `settings.invalid-<id>.json`.
+- **Linux copies** — Folio generates the files in `Markdown/`. If it finds `markdown.pending`, it retries the update on the next launch or save. Edit notes in the app to keep your changes.
+
+Permanent deletion removes the text from the library and generated files. Folio keeps the item and revision IDs without the title or text. This prevents old copies from restoring deleted content during sync.
+
+### Sync implementation
+
+- **Bluetooth** — Android advertises the service through SDP. Linux uses BlueZ over D-Bus and L2CAP and RFCOMM sockets. Two Linux computers use RFCOMM channel 19. See the [FOL1 tests](../app/test/protocol_test.dart).
+- **Cloud** — You can supply public IDs at build time with `--dart-define=DROPBOX_APP_KEY=...` and `--dart-define=ONEDRIVE_CLIENT_ID=...`. On Linux, the Google Drive callback uses a temporary port on `127.0.0.1`.
+- **Credentials** — Folio stores renewable grants in the Linux keyring with `secret-tool` or encrypts them using Android Keystore. The MEGA session stays in memory.
 
 ## Licenses and credits
 
@@ -119,7 +142,7 @@ Folio’s own code uses the [MIT license](../LICENSE). Authors retain ownership 
 
 - [UDPipe 1.4.0](https://github.com/ufal/udpipe/tree/v1.4.0) uses MPL 2.0. The BNOSAC UD 2.1 models dated January 11, 2018 use CC BY-SA 4.0. See the [model credits and checksums](../app/assets/udpipe/NOTICE.txt).
 - Adobe supplies [Source Serif 4](https://github.com/adobe-fonts/source-serif) and [Source Sans 3](https://github.com/adobe-fonts/source-sans). The other fonts come from Google Fonts ([Atkinson Hyperlegible Next](https://github.com/google/fonts/tree/main/ofl/atkinsonhyperlegiblenext), [EB Garamond](https://github.com/google/fonts/tree/main/ofl/ebgaramond), [IBM Plex Mono](https://github.com/google/fonts/tree/main/ofl/ibmplexmono), and [Literata](https://github.com/google/fonts/tree/main/ofl/literata)). Folio includes the [font files and their SIL OFL 1.1 licenses](../app/assets/fonts/).
-- The [dictionaries](../app/assets/dictionaries/) and the [MEGA client](../app/assets/cloud/NOTICE.txt) have their own licenses.
+- The [dictionaries](../app/assets/dictionaries/), [MEGA client, and Android sign-in libraries](../app/assets/cloud/NOTICE.txt) have their own licenses.
 - Visual references for service icons come from [Dropbox](https://commons.wikimedia.org/wiki/File:Dropbox_Icon.svg), [Google Drive](https://commons.wikimedia.org/wiki/File:Google_Drive_icon_%282020%29.svg), [MEGA](https://commons.wikimedia.org/wiki/File:Mega_logo.svg), and [OneDrive](https://commons.wikimedia.org/wiki/File:Microsoft_Office_OneDrive_%282019%E2%80%932025%29.svg).
 
-[Back to the user guide](guide.en.md)
+[Back to top](#folio-development) · [User guide](guide.en.md)
