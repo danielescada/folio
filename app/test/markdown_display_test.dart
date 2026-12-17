@@ -38,13 +38,14 @@ void main() {
     expect(c.showMarkdown, isFalse);
     await tap(find.byTooltip('Fechar'));
     expect(c.selection.textInside(c.text), 'Clara');
-    expect(c.text, source);
+    expect(c.text, '🌳 Clara e Ana.');
+    expect(c.markdown, source);
     expect(db.note['body'], source);
     final span = c.buildTextSpan(
       context: tester.element(field),
       withComposing: true,
     );
-    expect(span.toPlainText(includeSemanticsLabels: false), source);
+    expect(span.toPlainText(includeSemanticsLabels: false), c.text);
     expect(span.toPlainText(), '🌳 Clara e Ana.');
     final bold = span.children!.whereType<TextSpan>().singleWhere(
       (s) => s.text == 'Clara',
@@ -61,7 +62,7 @@ void main() {
   });
 
   testWidgets(
-    'Hidden markers occupy no layout width and retain UTF-16 offsets',
+    'Hidden markers occupy neither layout width nor editing positions',
     (tester) async {
       await tester.pumpWidget(
         const MaterialApp(home: Scaffold(body: Text('test'))),
@@ -94,11 +95,13 @@ void main() {
           .1,
         ),
       );
-      c.text =
+      const manuscript =
           '# Um **título**\n> Uma *fala*.\n[Nome](https://site.com)\n~~Fim~~';
+      c.text = manuscript;
       expect(render().toPlainText(), 'Um título\nUma fala.\nNome\nFim');
       expect(render().toPlainText(includeSemanticsLabels: false), c.text);
       c.showMarkdown = true;
+      expect(c.text, manuscript);
       expect(render().toPlainText(), c.text);
       c.showMarkdown = false;
       c.text = '2 * 3 e 2 < 4. **incompleto';

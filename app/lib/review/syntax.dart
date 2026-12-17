@@ -63,7 +63,7 @@ List<Finding> _classified(
       }
       for (final tag in tags) {
         if (selected.contains(tag))
-          _collect(groups, source.toLowerCase(), w.range, tone: tag.index);
+          _collect(groups, wordKey(source), w.range, tone: tag.index);
       }
     }
   }
@@ -310,66 +310,47 @@ Set<int> _agreement(String text, UdDocument doc, bool pt, _Suggest suggest) {
   return handled;
 }
 
-final _weatherVerb = RegExp(
-  r'^(?:(?:rain|hail|snow)(?:s|ed|ing)?|drizzl(?:e|es|ed|ing))$',
-);
-
-List<Finding> _syntaxIssues(String text, UdDocument doc, bool pt, Issue issue) {
-  final grouped = <Object, Finding>{};
-  void add(TextRange range, {String? label, String? note}) {
-    final key = range.textInside(text).toLowerCase();
-    grouped
-        .putIfAbsent((
-          key,
-          label,
-        ), () => Finding(key, tone: issue.index, label: label, note: note))
-        .ranges
-        .add(range);
+// A subject may start with its own modifiers ("The little boy"). Leading
+// dialogue punctuation and Markdown do not count as an introductory phrase.
+bool _subjectOpens(UdSentence line, UdWord subject) {
+  for (final w in line.take(subject.id - 1)) {
+    if (!words.hasMatch(w.form)) {
+      if (const {',', ';', ':'}.contains(w.form)) return false;
+      continue;
+    }
+    var part = w;
+    while (part != subject) {
+      if (!const {
+            'amod',
+            'det',
+            'nummod',
+            'compound',
+            'flat',
+            'nmod:poss',
+            'case',
+            'advmod',
+          }.contains(part.relation) ||
+          part.head <= part.id ||
+          part.head > subject.id)
+        return false;
+      part = line[part.head - 1];
+    }
   }
+  return true;
+}
 
-  final personal = pt
-      ? const {'ele', 'ela', 'eles', 'elas'}
-      : const {'he', 'she', 'they', 'it', 'him', 'her', 'them'};
-  final vague = pt
-      ? const {'isso', 'isto', 'aquilo'}
-      : const {'this', 'that', 'these', 'those'};
-  var previous = 0;
+List<Finding> _syntaxIssues(
+  String text,
+  UdDocument doc,
+  bool pt,
+  Issue issue, {
+  bool openings = false,
+}) {
+  if (issue == Issue.loose) return _loosePronouns(proseText(text), pt, doc);
+  final grouped = _IssueMatches(text, issue);
   for (final line in doc) {
-    var candidates = 0;
     for (final w in line) {
-      if (issue == Issue.loose) {
-        final head = _head(line, w);
-        final weather =
-            !pt &&
-            w.key == 'it' &&
-            w.subject &&
-            head != null &&
-            (_weatherVerb.hasMatch(head.key) ||
-                const {
-                  'late',
-                  'early',
-                  'hot',
-                  'cold',
-                  'sunny',
-                  'dark',
-                }.contains(head.lemma));
-        if (w.pos == 'PRON' &&
-            !weather &&
-            w.relation != 'expl' &&
-            w.relation != 'nmod:poss' &&
-            (vague.contains(w.key) ||
-                personal.contains(w.key) &&
-                    (candidates == 0 ? previous : candidates) != 1)) {
-          add(
-            w.range,
-            note: pt
-                ? 'Está claro a quem ou a que este pronome se refere?'
-                : 'Is it clear who or what this pronoun refers to?',
-          );
-        }
-        if (w.nominal && w.relation != 'compound' && w.relation != 'flat')
-          candidates++;
-      } else if (issue == Issue.passive && w.relation == 'aux:pass') {
+      if (issue == Issue.passive && w.relation == 'aux:pass') {
         final verb = _head(line, w);
         if (verb != null && verb.id > w.id) {
           final first =
@@ -380,9 +361,10 @@ List<Finding> _syntaxIssues(String text, UdDocument doc, bool pt, Issue issue) {
                   )
                   .firstOrNull ??
               w;
-          add(TextRange(start: first.range.start, end: verb.range.end));
+          grouped.add(TextRange(start: first.range.start, end: verb.range.end));
         }
       } else if (issue == Issue.svo && w.relation == 'nsubj') {
+        if (openings && !_subjectOpens(line, w)) continue;
         final verb = _head(line, w);
         if (verb == null || verb.pos != 'VERB' || verb.id <= w.id) continue;
         final obj = line
@@ -391,7 +373,7 @@ List<Finding> _syntaxIssues(String text, UdDocument doc, bool pt, Issue issue) {
             )
             .firstOrNull;
         if (obj == null) continue;
-        add(
+        grouped.add(
           TextRange(start: w.range.start, end: obj.range.end),
           label: [
             w,
@@ -404,7 +386,6 @@ List<Finding> _syntaxIssues(String text, UdDocument doc, bool pt, Issue issue) {
         );
       }
     }
-    previous = candidates;
   }
   // A fragment without a subject often has no dependency tree for the
   // auxiliary. Preserve useful feedback for inputs like "foi escrita".
@@ -413,5 +394,5 @@ List<Finding> _syntaxIssues(String text, UdDocument doc, bool pt, Issue issue) {
       doc.length == 1 &&
       !doc.first.any((w) => w.subject))
     return _issues(proseText(text), pt, issue);
-  return grouped.values.toList();
+  return grouped.results;
 }

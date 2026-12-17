@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:math' as math;
@@ -9,6 +10,35 @@ const _magic = 0x464f4c31; // FOL1
 const _ack = 0x4f4b4159; // OKAY
 const chunkSize = 65536;
 
+class SyncCancelled implements Exception {
+  const SyncCancelled();
+}
+
+// Only the wait for a paired device is cancellable. After connecting,
+// both ends finish the existing FOL1 transfer and commit protocol.
+class PeerWait {
+  PeerWait(this.onConnected);
+  final void Function() onConnected;
+  final _cancelled = Completer<void>();
+  bool _connected = false;
+  Future<void> get cancelled => _cancelled.future;
+  bool get waiting => !_connected && !_cancelled.isCompleted;
+
+  void cancel() {
+    if (waiting) _cancelled.complete();
+  }
+
+  void check() {
+    if (_cancelled.isCompleted) throw const SyncCancelled();
+  }
+
+  void connected() {
+    check();
+    _connected = true;
+    onConnected();
+  }
+}
+
 abstract interface class Link {
   Future<Uint8List> read(int maximum);
   Future<void> write(Uint8List bytes);
@@ -19,8 +49,9 @@ Future<Uint8List> _exact(Link link, int size) async {
   final bytes = Uint8List(size);
   var pos = 0;
   while (pos < size) {
-    final chunk = await link.read(math.min(size - pos, chunkSize));
-    if (chunk.isEmpty || chunk.length > size - pos)
+    final requested = math.min(size - pos, chunkSize);
+    final chunk = await link.read(requested);
+    if (chunk.isEmpty || chunk.length > requested)
       throw const FormatException('Bluetooth: EOF');
     bytes.setAll(pos, chunk);
     pos += chunk.length;
@@ -83,7 +114,13 @@ Future<Entry> androidExchange(
   for (final row in local) {
     final item = index[row['id']];
     if (item == null ||
+        item['book'] != row['book'] ||
         (row['deleted'] == true && item['deleted'] != true) ||
+        (item['rev'] == row['rev'] &&
+            item['deleted'] != true &&
+            (item['body'] != row['body'] ||
+                item['title'] != row['title'] ||
+                (item['archived'] == true) != (row['archived'] == true))) ||
         (item['rev'] != row['rev'] && !item['past'].contains(row['rev']))) {
       throw const FormatException('Missing revision');
     }

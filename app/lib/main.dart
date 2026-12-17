@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import 'library/library.dart';
 import 'sync/authorization.dart';
 import 'sync/cloud.dart';
+import 'sync/wire.dart' show PeerWait, SyncCancelled;
 import 'editor/manuscript.dart';
 import 'review/review.dart';
 
@@ -20,7 +21,8 @@ part 'editor/cloud_icons.dart';
 part 'editor/cloud_dialogs.dart';
 part 'editor/review_controls.dart';
 
-Future<ReadingStats> _measure(String text, bool pt) async => text.length < 24000
+Future<ReadingStats> _measure(String text, bool pt) async =>
+    text.length < longNoteThreshold
     ? ReadingStats.fromText(text, pt)
     : Isolate.run(() => ReadingStats.fromText(text, pt));
 
@@ -30,17 +32,67 @@ Future<void> main() async {
   try {
     await db.load();
     runApp(Folio(db));
-  } catch (e) {
+  } catch (error) {
+    // A JSON decoding error can include an excerpt of a private chapter.
+    // Show the recovery action instead of exposing the exception payload.
+    final pt =
+        WidgetsBinding.instance.platformDispatcher.locale.languageCode == 'pt';
+    final invalid = error is FormatException;
+    var retrying = false;
     runApp(
       MaterialApp(
         debugShowCheckedModeBanner: false,
         home: Scaffold(
           body: SafeArea(
             child: Center(
-              child: Padding(
-                padding: const EdgeInsets.all(32),
-                child: SelectableText(
-                  'Fólio\n\nNão foi possível abrir a biblioteca.\nCould not open library.\n\n$e',
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(28),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 430),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text(
+                        'Fólio',
+                        style: TextStyle(
+                          fontFamily: 'SourceSerif',
+                          fontSize: 30,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Text(
+                        pt
+                            ? 'Não foi possível abrir a biblioteca.'
+                            : 'Could not open the library.',
+                        style: const TextStyle(fontSize: 18),
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        invalid
+                            ? (pt
+                                  ? 'A biblioteca está em um formato inválido. Preserve o arquivo original e verifique sua cópia de segurança.'
+                                  : 'Invalid library format. Keep the original file and check your backup.')
+                            : (pt
+                                  ? 'Verifique o espaço livre e as permissões de acesso aos arquivos.'
+                                  : 'Check free storage space and file permissions.'),
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 20),
+                      StatefulBuilder(
+                        builder: (context, update) => FilledButton.icon(
+                          icon: const Icon(Icons.refresh),
+                          label: Text(pt ? 'Tentar novamente' : 'Retry'),
+                          onPressed: retrying
+                              ? null
+                              : () {
+                                  update(() => retrying = true);
+                                  main();
+                                },
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -133,22 +185,28 @@ class _DeskState extends State<Desk> {
   Palette get p => widget.colors;
   String t(String pt, String en) => db.t(pt, en);
   final scaffold = GlobalKey<ScaffoldState>();
-  final resultScroll = ScrollController();
+  final resultScroll = ScrollController(keepScrollOffset: false);
   final titleFocus = FocusNode(), bodyFocus = FocusNode();
   late TextEditingController title;
   late Manuscript body;
-  late UndoHistoryController undo;
+  Entry? _attached;
+  String? get attachedId => _attached?['id'];
+  final _carets = <String, (String, TextSelection)>{};
+  bool _mirrorNotified = false;
   late AppLifecycleListener lifecycle;
   late Set<String> folded;
   Timer? autosave, analysis, metrics;
-  int wordCount = 0, tool = -1, serial = 0;
-  ReadingStats? reading;
+  int tool = -1, serial = 0;
+  final counters = ValueNotifier<(int, ReadingStats?)>((0, null));
+  int get wordCount => counters.value.$1;
+  ReadingStats? get reading => counters.value.$2;
   Issue issue = Issue.cliche;
   LengthFilter lengthFilter = LengthFilter.long;
   Set<WordClass> classes = WordClass.values.toSet();
   String? isolated;
   bool parserUnavailable = false;
   bool bluetoothBusy = false, megaSession = false;
+  PeerWait? peerWait;
   final grants = GrantStore();
   Completer<void>? cancelLogin;
   List<Finding> findings = [];
@@ -160,13 +218,25 @@ class _DeskState extends State<Desk> {
       failed = false;
   bool get narrow => MediaQuery.sizeOf(context).width < 815;
   bool get touch => Theme.of(context).platform == TargetPlatform.android;
-  double get buttonSize => touch ? 44 : 36;
+  double get buttonSize => touch ? 48 : 36;
 
   @override
   void initState() {
     super.initState();
     folded = db.books.map((b) => b['id'] as String).toSet();
     attach();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (db.invalidPreferences) {
+        message(
+          t(
+            'Não foi possível ler as configurações. O Fólio abriu seus textos com as opções padrão.',
+            'Settings could not be read. Folio opened your writing with default settings.',
+          ),
+        );
+      }
+      checkMirror();
+    });
     lifecycle = AppLifecycleListener(
       onInactive: () => save(),
       onPause: () => save(),
@@ -179,10 +249,16 @@ class _DeskState extends State<Desk> {
 
   void attach() {
     final row = db.current;
+    _attached = row;
     title = TextEditingController(text: row?['title'] ?? '');
-    body = Manuscript(row?['body'] ?? '')
-      ..showMarkdown = db.prefs['showMarkdown'] != 'no';
-    undo = UndoHistoryController();
+    body = Manuscript(row?['body'] ?? '');
+    final saved = _carets[attachedId];
+    if (saved != null &&
+        saved.$1 == row?['rev'] &&
+        saved.$2.end <= body.text.length) {
+      body.selection = saved.$2;
+    }
+    body.showMarkdown = db.prefs['showMarkdown'] != 'no';
     measure();
     if (row == null) {
       focusMode = false;
@@ -194,27 +270,33 @@ class _DeskState extends State<Desk> {
   }
 
   void detach() {
+    final row = _attached;
+    if (row != null && body.selection.isValid) {
+      // Keep only source offsets, never a second copy of the manuscript.
+      // A remote edit changes the revision and invalidates this position.
+      _carets[row['id']] = (row['rev'] as String, body.sourceSelection);
+    }
     title.removeListener(changed);
     body.removeListener(changed);
-    final oldTitle = title, oldBody = body, oldUndo = undo;
+    final oldTitle = title, oldBody = body;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       oldTitle.dispose();
       oldBody.dispose();
-      oldUndo.dispose();
     });
   }
 
   @override
   void dispose() {
     if (cancelLogin?.isCompleted == false) cancelLogin!.complete();
+    peerWait?.cancel();
     lifecycle.dispose();
+    counters.dispose();
     resultScroll.dispose();
     autosave?.cancel();
     analysis?.cancel();
     metrics?.cancel();
     title.dispose();
     body.dispose();
-    undo.dispose();
     bodyFocus.dispose();
     titleFocus.dispose();
     super.dispose();
@@ -224,24 +306,91 @@ class _DeskState extends State<Desk> {
     if (mounted) setState(() {});
   }
 
-  void message(Object text) {
+  // Exceptions from JSON decoding, file pickers and platform channels can
+  // include manuscript text, document URIs or local paths. Only display
+  // messages that were written for the reader.
+  void message(String text, {VoidCallback? retry}) {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(text.toString())));
+      ..showSnackBar(
+        SnackBar(
+          content: Text(text),
+          action: retry == null
+              ? null
+              : SnackBarAction(
+                  label: t('Tentar novamente', 'Retry'),
+                  onPressed: retry,
+                ),
+        ),
+      );
+  }
+
+  void checkMirror() {
+    if (!mounted) return;
+    if (db.mirrorPending && !_mirrorNotified) {
+      message(
+        t(
+          'Biblioteca salva. A pasta Markdown pode conter cópias antigas. Verifique o espaço e as permissões e reabra o Fólio.',
+          'Library saved. The Markdown folder may contain old copies. Check free space and permissions, then reopen Folio.',
+        ),
+      );
+    }
+    _mirrorNotified = db.mirrorPending;
   }
 
   void prefer(String key, String value) {
-    db.prefer(key, value).catchError((Object e) => message(e));
+    db.prefer(key, value).catchError((Object _) {
+      if (db.prefs[key] != value) return;
+      message(
+        t(
+          'A configuração vale só para esta sessão. Verifique o espaço e as permissões.',
+          'This setting applies only to this session. Check free space and permissions.',
+        ),
+        retry: () {
+          if (db.prefs[key] == value) prefer(key, value);
+        },
+      );
+    });
+  }
+
+  String storageError(Object error) {
+    if (error is StateError) {
+      return t(
+        'A biblioteca mudou em outra janela. Exporte as alterações antes de reabrir o Fólio.',
+        'Another window changed the library. Export your edits before reopening Folio.',
+      );
+    }
+    if (error is FormatException) {
+      return error.message == '16 MiB'
+          ? t(
+              'A biblioteca ultrapassou 16 MiB. Exporte o texto antes de reduzi-lo.',
+              'The library exceeds 16 MiB. Export your writing before shortening it.',
+            )
+          : t(
+              'Dados inválidos. Exporte suas alterações e confira a cópia de segurança.',
+              'Invalid data. Export your changes and check your backup.',
+            );
+    }
+    return t(
+      'Verifique o espaço livre e as permissões de acesso aos arquivos.',
+      'Check free storage space and file permissions.',
+    );
   }
 
   void changed() {
+    if (!db.hasNote || db.selected != attachedId) return;
     final row = db.note;
-    if (row['body'] == body.text && row['title'] == title.text) return;
-    final newBody = row['body'] != body.text;
-    db.change(row, 'body', body.text);
+    final newBody = row['body'] != body.markdown;
+    final newTitle = row['title'] != title.text;
+    if (!newBody && !newTitle) return;
+    final refreshDesk = !db.dirty || newTitle;
+    db.change(row, 'body', body.markdown);
     db.change(row, 'title', title.text);
-    schedule();
+    if (db.prefs['note'] != db.selected) prefer('note', db.selected);
+    // The text field listens to its own controller. While typing a body,
+    // only the first dirty edit needs to refresh the surrounding controls.
+    schedule(refreshDesk: refreshDesk);
     if (newBody) {
       measure(delay: true);
       if (tool >= 0) review(delay: true);
@@ -250,37 +399,44 @@ class _DeskState extends State<Desk> {
 
   void measure({bool delay = false}) {
     metrics?.cancel();
-    final doc = body, text = body.text, pt = db.pt;
-    reading = null;
-    wordCount = words.allMatches(proseText(text)).length;
-    if (wordCount == 0) return;
+    final doc = body, text = body.markdown, pt = db.pt;
+    if (text.length < longNoteThreshold) {
+      counters.value = (words.allMatches(proseText(text)).length, null);
+      if (wordCount == 0) return;
+    } else {
+      // A new document must not briefly show the previous book's count.
+      counters.value = (delay ? wordCount : 0, null);
+    }
     metrics = Timer(Duration(milliseconds: delay ? 350 : 0), () async {
       final stats = await _measure(text, pt);
-      if (!mounted || body != doc || text != body.text || pt != db.pt) return;
-      setState(() => reading = stats);
+      if (!mounted || body != doc || text != body.markdown || pt != db.pt)
+        return;
+      counters.value = (stats.wordCount, stats);
     });
   }
 
-  void schedule() {
+  void schedule({bool refreshDesk = true}) {
     autosave?.cancel();
     autosave = Timer(const Duration(milliseconds: 450), save);
-    refresh();
+    if (refreshDesk) refresh();
   }
 
   Future<bool> save() async {
     autosave?.cancel();
-    if (!db.dirty && !saving) {
-      await db.save(); // Drain pending preference writes before closing.
-      return !db.dirty;
-    }
     saving = true;
     try {
-      await db.save();
+      await db.save(); // Also drain queued preference writes before closing.
+      if (failed && mounted)
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
       failed = false;
+      checkMirror();
       return !db.dirty;
     } catch (e) {
       failed = true;
-      message(t('Falha ao salvar. ', 'Could not save. ') + e.toString());
+      message(
+        t('Falha ao salvar. ', 'Could not save. ') + storageError(e),
+        retry: save,
+      );
       return false;
     } finally {
       saving = false;
@@ -289,14 +445,26 @@ class _DeskState extends State<Desk> {
   }
 
   void open(Entry? row, {bool editTitle = false}) {
+    if (scaffold.currentState?.isDrawerOpen ?? false)
+      scaffold.currentState!.closeDrawer();
+    // Tapping the current note, archiving a different book or syncing an
+    // unchanged manuscript should not discard undo, selection or scroll.
+    if (!editTitle &&
+        row != null &&
+        row['id'] == attachedId &&
+        row['title'] == title.text &&
+        row['body'] == body.markdown) {
+      db.selected = attachedId!;
+      _attached = row;
+      schedule();
+      return;
+    }
     analysis?.cancel();
     serial++;
     tool = -1;
     isolated = null;
     findings = [];
     checking = false;
-    if (scaffold.currentState?.isDrawerOpen ?? false)
-      scaffold.currentState!.closeDrawer();
     detach();
     FocusScope.of(context).unfocus();
     db.selected = row?['id'] ?? '';
@@ -336,20 +504,24 @@ class _DeskState extends State<Desk> {
   }
 
   void review({bool delay = false}) {
+    final alreadyWaiting = delay && checking;
     final seq = ++serial;
     analysis?.cancel();
     findings = [];
-    if (!delay) isolated = null;
+    if (!delay) {
+      isolated = null;
+      if (resultScroll.hasClients) resultScroll.jumpTo(0);
+    }
     parserUnavailable = false;
     checking = tool >= 0;
     body.highlight([], false);
-    refresh();
+    if (!alreadyWaiting) refresh();
     if (tool < 0) return;
     analysis = Timer(Duration(milliseconds: delay ? 550 : 0), () async {
       try {
         var fallback = false;
         final matches = await analyzeText(
-          body.text,
+          body.markdown,
           tool,
           tool == 3
               ? issue.index
@@ -366,8 +538,15 @@ class _DeskState extends State<Desk> {
         findings = matches;
         if (!matches.any((f) => f.word == isolated)) isolated = null;
         paintFindings();
-      } catch (e) {
-        if (seq == serial) message(e);
+      } catch (_) {
+        if (seq == serial) {
+          message(
+            t(
+              'A revisão foi interrompida. Abra a ferramenta de novo.',
+              'Review stopped. Reopen the tool to try again.',
+            ),
+          );
+        }
       } finally {
         if (seq == serial) {
           checking = false;
@@ -403,24 +582,34 @@ class _DeskState extends State<Desk> {
 
   Future<void> reveal(Finding entry) async {
     if (!findings.contains(entry)) return;
-    if (tool == 1) {
+    final doc = body, seq = serial;
+    if (tool == 1 || tool == 3) {
       setState(() => isolated = entry.word);
       paintFindings();
     }
-    final range = entry.next();
-    bodyFocus.requestFocus();
+    final sourceRange = entry.next();
+    final range = body.visibleRange(sourceRange);
+    // Reviewing on a phone should not summon the keyboard and cover the
+    // passage. If it was already open, keep the active text connection.
+    if (!touch) bodyFocus.requestFocus();
     body.selection = TextSelection(
       baseOffset: range.start,
       extentOffset: range.end,
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
+      if (!mounted ||
+          body != doc ||
+          seq != serial ||
+          range.end > doc.text.length)
+        return;
       final state = bodyFocus.context
           ?.findAncestorStateOfType<EditableTextState>();
       state?.bringIntoView(TextPosition(offset: range.start));
     });
+    // Repeated clicks should jump straight to the next match. Only the
+    // usage comparison in Potential Issues needs its own explanation panel.
+    if (tool == 3 && issue != Issue.misused) return;
     if (entry.suggestions.isEmpty && entry.note == null) return;
-    final doc = body, seq = serial;
     final replacement = await menu(
       entry.label ?? entry.word,
       entry.suggestions.map((w) => (w, Icons.edit_outlined, w)).toList(),
@@ -430,15 +619,10 @@ class _DeskState extends State<Desk> {
         body != doc ||
         seq != serial ||
         replacement == null ||
-        range.end > body.text.length ||
-        range.textInside(body.text) != entry.word)
+        sourceRange.end > body.markdown.length ||
+        sourceRange.textInside(body.markdown) != entry.word)
       return;
-    body.value = TextEditingValue(
-      text: body.text.replaceRange(range.start, range.end, replacement),
-      selection: TextSelection.collapsed(
-        offset: range.start + replacement.length,
-      ),
-    );
+    body.correct(sourceRange, replacement);
   }
 
   Map<ShortcutActivator, VoidCallback> shortcuts() {
@@ -452,6 +636,7 @@ class _DeskState extends State<Desk> {
     }
 
     bind(LogicalKeyboardKey.keyS, save);
+    bind(LogicalKeyboardKey.comma, settings);
     if (db.books.isNotEmpty) bind(LogicalKeyboardKey.keyO, importFile);
     bind(
       LogicalKeyboardKey.keyN,
@@ -462,8 +647,15 @@ class _DeskState extends State<Desk> {
     if (db.hasNote) {
       bind(LogicalKeyboardKey.keyS, () => export(db.note), shift: true);
       bind(LogicalKeyboardKey.keyF, toggleFocus, shift: true);
-      bind(LogicalKeyboardKey.keyB, () => format('**'));
-      bind(LogicalKeyboardKey.keyI, () => format('*'));
+      bind(LogicalKeyboardKey.keyB, () {
+        if (!titleFocus.hasFocus) format('**');
+      });
+      bind(LogicalKeyboardKey.keyI, () {
+        if (!titleFocus.hasFocus) format('*');
+      });
+      bind(LogicalKeyboardKey.keyK, () {
+        if (!titleFocus.hasFocus) insertLink();
+      });
     }
     if (Platform.isLinux) {
       for (final key in [LogicalKeyboardKey.keyQ, LogicalKeyboardKey.keyW]) {
@@ -476,12 +668,12 @@ class _DeskState extends State<Desk> {
       }
     }
     keys[const SingleActivator(LogicalKeyboardKey.escape)] = () {
-      if (focusMode) {
+      if (scaffold.currentState!.isDrawerOpen) {
+        scaffold.currentState!.closeDrawer();
+      } else if (focusMode) {
         toggleFocus();
       } else if (tool >= 0) {
         chooseTool(tool);
-      } else if (scaffold.currentState!.isDrawerOpen) {
-        toggleLibrary();
       } else {
         FocusScope.of(context).unfocus();
       }
@@ -493,6 +685,7 @@ class _DeskState extends State<Desk> {
   Widget build(BuildContext context) {
     final wide = !narrow && !hidden && !focusMode;
     final size = MediaQuery.sizeOf(context);
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
     final barStyle = p.dark
         ? SystemUiOverlayStyle.light
         : SystemUiOverlayStyle.dark;
@@ -502,13 +695,27 @@ class _DeskState extends State<Desk> {
         systemNavigationBarColor: p.paper,
       ),
       child: PopScope(
-        canPop: !busy && !focusMode && tool < 0,
-        onPopInvokedWithResult: (popped, _) {
-          if (popped || busy) return;
-          if (focusMode) {
+        canPop:
+            !busy && !focusMode && tool < 0 && !db.dirty && !saving && !failed,
+        onPopInvokedWithResult: (popped, _) async {
+          if (popped) return;
+          if (busy) {
+            peerWait?.cancel();
+            if (cancelLogin?.isCompleted == false) cancelLogin!.complete();
+            return;
+          }
+          if (scaffold.currentState?.isDrawerOpen ?? false) {
+            scaffold.currentState!.closeDrawer();
+          } else if (focusMode) {
             toggleFocus();
           } else if (tool >= 0) {
             chooseTool(tool);
+          } else if (Platform.isAndroid &&
+              await save() &&
+              context.mounted &&
+              !busy &&
+              ModalRoute.of(context)?.isCurrent == true) {
+            await SystemNavigator.pop();
           }
         },
         child: CallbackShortcuts(
@@ -525,39 +732,60 @@ class _DeskState extends State<Desk> {
             body: SafeArea(
               child: Stack(
                 children: [
-                  Row(
-                    children: [
-                      if (wide)
-                        SizedBox(
-                          width: (size.width * .215).clamp(257, 305),
-                          child: library(),
+                  ExcludeFocus(
+                    excluding: busy,
+                    child: Row(
+                      children: [
+                        if (wide)
+                          SizedBox(
+                            width: (size.width * .215).clamp(257, 305),
+                            child: library(),
+                          ),
+                        Expanded(
+                          key: const ValueKey('page'),
+                          child: LayoutBuilder(
+                            builder: (_, space) {
+                              if (!db.hasNote) return emptyPage(wide);
+                              final short = space.maxHeight < 465;
+                              final tiny = space.maxHeight < 310;
+                              final cramped = space.maxHeight < 215;
+                              final editing = short && keyboard;
+                              final canShowControls = space.maxHeight >= 100;
+                              final width = space.maxWidth;
+                              return Column(
+                                children: [
+                                  if (focusMode
+                                      ? canShowControls
+                                      : !tiny && !editing)
+                                    header(width, wide, short),
+                                  if (!focusMode &&
+                                      canShowControls &&
+                                      (!cramped || tool < 0))
+                                    toolbar(width),
+                                  Expanded(
+                                    key: const ValueKey('scroll'),
+                                    child: page(width, short),
+                                  ),
+                                  if (tool >= 0 &&
+                                      !focusMode &&
+                                      canShowControls)
+                                    results(
+                                      width,
+                                      short,
+                                      tiny: tiny || editing,
+                                    ),
+                                  if (!focusMode && !tiny)
+                                    ListenableBuilder(
+                                      listenable: counters,
+                                      builder: (_, _) => footer(width, short),
+                                    ),
+                                ],
+                              );
+                            },
+                          ),
                         ),
-                      Expanded(
-                        key: const ValueKey('page'),
-                        child: LayoutBuilder(
-                          builder: (_, space) {
-                            if (!db.hasNote) return emptyPage(wide);
-                            final short = space.maxHeight < 465;
-                            final tiny = space.maxHeight < 310;
-                            final width = space.maxWidth;
-                            return Column(
-                              children: [
-                                if (!tiny || focusMode)
-                                  header(width, wide, short),
-                                if (!focusMode) toolbar(width),
-                                Expanded(
-                                  key: const ValueKey('scroll'),
-                                  child: page(width, short),
-                                ),
-                                if (tool >= 0 && !focusMode)
-                                  results(width, short),
-                                if (!focusMode && !tiny) footer(width, short),
-                              ],
-                            );
-                          },
-                        ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                   if (busy) ...[
                     const ModalBarrier(
@@ -566,28 +794,44 @@ class _DeskState extends State<Desk> {
                     ),
                     Center(
                       child: Card(
-                        child: Padding(
+                        child: SingleChildScrollView(
                           padding: const EdgeInsets.all(28),
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               const CircularProgressIndicator(),
                               const SizedBox(height: 16),
-                              Text(t('Sincronizando…', 'Syncing…')),
-                              if (cancelLogin != null)
+                              Text(
+                                peerWait?.waiting == true
+                                    ? t(
+                                        'Aguardando o computador…',
+                                        'Waiting for the computer…',
+                                      )
+                                    : bluetoothBusy
+                                    ? t(
+                                        'Sincronizando por Bluetooth…',
+                                        'Syncing over Bluetooth…',
+                                      )
+                                    : t('Sincronizando…', 'Syncing…'),
+                                textAlign: TextAlign.center,
+                              ),
+                              if (peerWait?.waiting == true)
+                                Text(
+                                  t(
+                                    'Conecte pelo outro aparelho.',
+                                    'Connect from the other device.',
+                                  ),
+                                  textAlign: TextAlign.center,
+                                ),
+                              if (cancelLogin != null ||
+                                  peerWait?.waiting == true)
                                 TextButton(
                                   onPressed: () {
+                                    peerWait?.cancel();
                                     if (cancelLogin?.isCompleted == false)
                                       cancelLogin!.complete();
                                   },
                                   child: Text(t("Cancelar", "Cancel")),
-                                ),
-                              if (touch && bluetoothBusy)
-                                Text(
-                                  t(
-                                    'Conecte pelo computador.',
-                                    'Connect from your computer.',
-                                  ),
                                 ),
                             ],
                           ),

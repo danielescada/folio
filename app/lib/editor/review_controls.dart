@@ -50,8 +50,8 @@ extension ReviewControls on _DeskState {
     (
       'SVO',
       t(
-        'Sujeito, verbo e objeto. Observe se a estrutura se repete.',
-        'Subject, verb and object. Look for repeated structures.',
+        'Sujeito, verbo e objeto. Use o filtro da barra para ver só o início das frases.',
+        'Subject, verb and object. Use the toolbar filter to check sentence openings only.',
       ),
     ),
   ];
@@ -110,6 +110,8 @@ extension ReviewControls on _DeskState {
 
   void readingDetails() {
     final stats = reading;
+    String count(int n, String pt, String en) =>
+        '$n ${t(pt, en)}${n == 1 ? '' : 's'}';
     showDialog<void>(
       context: context,
       builder: (ctx) => panel(
@@ -138,12 +140,11 @@ extension ReviewControls on _DeskState {
             const SizedBox(height: 14),
             if (stats != null) ...[
               Text(
-                stats.wordCount.toString() +
-                    t(' palavras  ·  ', ' words  ·  ') +
-                    stats.sentenceCount.toString() +
-                    t(' frases  ·  ', ' sentences  ·  ') +
-                    stats.syllableCount.toString() +
-                    t(' sílabas', ' syllables'),
+                [
+                  count(stats.wordCount, 'palavra', 'word'),
+                  count(stats.sentenceCount, 'frase', 'sentence'),
+                  count(stats.syllableCount, 'sílaba', 'syllable'),
+                ].join('  ·  '),
                 style: TextStyle(color: p.soft),
               ),
               const SizedBox(height: 10),
@@ -199,21 +200,38 @@ extension ReviewControls on _DeskState {
       ],
     );
     final style = TextStyle(fontSize: 13, color: p.soft);
-    Widget stat(String hint, VoidCallback action, List<Widget> children) =>
-        Tooltip(
-          message: hint,
-          child: InkWell(
-            onTap: action,
-            borderRadius: BorderRadius.circular(6),
-            child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: compact ? 3 : 7,
-                vertical: 9,
+    // Scale only the label. Preserve each button's full tap area when a
+    // longer translation or a large count needs to fit into a narrow footer.
+    Widget stat(
+      String hint,
+      VoidCallback action,
+      List<Widget> children, {
+      int flex = 3,
+    }) => Flexible(
+      flex: flex,
+      child: Tooltip(
+        message: hint,
+        child: InkWell(
+          onTap: action,
+          borderRadius: BorderRadius.circular(6),
+          child: Container(
+            constraints: BoxConstraints(
+              minHeight: buttonSize,
+              minWidth: buttonSize,
+            ),
+            padding: EdgeInsets.symmetric(horizontal: compact ? 3 : 7),
+            child: Center(
+              widthFactor: 1,
+              heightFactor: 1,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(mainAxisSize: MainAxisSize.min, children: children),
               ),
-              child: Row(mainAxisSize: MainAxisSize.min, children: children),
             ),
           ),
-        );
+        ),
+      ),
+    );
     final stats = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -233,7 +251,7 @@ extension ReviewControls on _DeskState {
           stat(t('Estimativa de páginas', 'Page estimate'), models, [
             Text(estimate, style: style),
             Icon(Icons.expand_more, size: 16, color: p.soft),
-          ]),
+          ], flex: 4),
       ],
     );
     return TextFieldTapRegion(
@@ -251,7 +269,7 @@ extension ReviewControls on _DeskState {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   FittedBox(fit: BoxFit.scaleDown, child: actions),
-                  FittedBox(fit: BoxFit.scaleDown, child: stats),
+                  stats,
                 ],
               )
             : Row(
@@ -273,7 +291,7 @@ extension ReviewControls on _DeskState {
                               ? .33
                               : .53),
                     ),
-                    child: FittedBox(fit: BoxFit.scaleDown, child: stats),
+                    child: stats,
                   ),
                 ],
               ),
@@ -409,7 +427,7 @@ extension ReviewControls on _DeskState {
     review();
   }
 
-  Widget resultOptions(double width) {
+  Widget resultOptions(double width, double labels) {
     if (tool == 0) {
       return control(
         Icons.info_outline,
@@ -438,7 +456,7 @@ extension ReviewControls on _DeskState {
               review();
             },
             active: hide,
-            label: width > 650,
+            label: labels > 650,
           ),
           control(
             Icons.account_tree_outlined,
@@ -448,14 +466,8 @@ extension ReviewControls on _DeskState {
               review();
             },
             active: group,
-            label: width > 900,
+            label: labels > 900,
           ),
-          if (isolated != null)
-            control(Icons.layers_outlined, t('Mostrar todas', 'Show all'), () {
-              isolated = null;
-              paintFindings();
-              refresh();
-            }, label: width > 1000),
         ],
       );
     }
@@ -539,14 +551,25 @@ extension ReviewControls on _DeskState {
     );
   }
 
-  Widget results(double width, bool short) => TextFieldTapRegion(
-    child: Container(
-      height: short ? 44 : 56,
-      decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: p.border)),
-      ),
-      padding: EdgeInsets.symmetric(horizontal: width < 555 ? 4 : 14),
+  Widget results(double width, bool short, {required bool tiny}) {
+    final svo = tool == 3 && issue == Issue.svo;
+    final openings = db.prefs['svoStartOnly'] == 'yes';
+    final labels =
+        width / math.max(1, MediaQuery.textScalerOf(context).scale(14) / 14);
+    // Keep the results list mounted while isolating a term. Changing rows
+    // on selection would reset the horizontal position of the list.
+    final stacked = !tiny && width < 440 && tool != 0;
+    final height = short ? buttonSize + 2 : 56.0;
+    final close = control(
+      Icons.close,
+      t('Fechar', 'Close'),
+      () => chooseTool(tool),
+    );
+    final controls = FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
       child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
           if (parserUnavailable)
             control(
@@ -561,52 +584,102 @@ extension ReviewControls on _DeskState {
                 ),
               ),
             ),
-          resultOptions(width),
-          const SizedBox(width: 6),
-          Expanded(
-            child: checking
-                ? Align(
-                    alignment: Alignment.centerLeft,
-                    child: SizedBox.square(
-                      dimension: 16,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: p.accent,
-                      ),
-                    ),
-                  )
-                : findings.isEmpty
-                ? Text(
-                    t('Nenhuma ocorrência.', 'No matches.'),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 13, color: p.soft),
-                  )
-                : Listener(
-                    onPointerSignal: (event) {
-                      if (event is PointerScrollEvent &&
-                          resultScroll.hasClients &&
-                          event.scrollDelta.dy != 0) {
-                        final pos = resultScroll.position;
-                        resultScroll.jumpTo(
-                          (pos.pixels + event.scrollDelta.dy).clamp(
-                            0,
-                            pos.maxScrollExtent,
-                          ),
-                        );
-                      }
-                    },
-                    child: ListView.builder(
-                      controller: resultScroll,
-                      scrollDirection: Axis.horizontal,
-                      itemCount: findings.length,
-                      itemBuilder: (_, i) => chip(findings[i], width),
-                    ),
-                  ),
-          ),
-          control(Icons.close, t('Fechar', 'Close'), () => chooseTool(tool)),
+          resultOptions(width, labels),
+          if (svo)
+            control(
+              Icons.first_page,
+              t('Apenas no início da frase', 'Sentence openings only'),
+              () {
+                prefer('svoStartOnly', openings ? 'no' : 'yes');
+                review();
+              },
+              active: openings,
+              label: labels > 690,
+            ),
+          if (isolated != null)
+            control(Icons.layers_outlined, t('Mostrar todas', 'Show all'), () {
+              isolated = null;
+              paintFindings();
+              refresh();
+            }, label: labels > 1000),
         ],
       ),
-    ),
-  );
+    );
+    final matches = checking
+        ? Align(
+            alignment: Alignment.centerLeft,
+            child: SizedBox.square(
+              dimension: 16,
+              child: CircularProgressIndicator(strokeWidth: 2, color: p.accent),
+            ),
+          )
+        : findings.isEmpty
+        ? Text(
+            t('Nenhuma ocorrência.', 'No matches.'),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 13, color: p.soft),
+          )
+        : Listener(
+            onPointerSignal: (event) {
+              if (event is PointerScrollEvent &&
+                  resultScroll.hasClients &&
+                  event.scrollDelta.dy != 0) {
+                final pos = resultScroll.position;
+                resultScroll.jumpTo(
+                  (pos.pixels + event.scrollDelta.dy).clamp(
+                    0,
+                    pos.maxScrollExtent,
+                  ),
+                );
+              }
+            },
+            child: ListView.builder(
+              controller: resultScroll,
+              scrollDirection: Axis.horizontal,
+              itemCount: findings.length,
+              itemBuilder: (_, i) => chip(findings[i], width),
+            ),
+          );
+    return TextFieldTapRegion(
+      child: Container(
+        decoration: BoxDecoration(
+          border: Border(top: BorderSide(color: p.border)),
+        ),
+        padding: EdgeInsets.symmetric(horizontal: width < 555 ? 4 : 14),
+        child: stacked
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    height: buttonSize,
+                    child: Row(
+                      children: [
+                        Expanded(child: controls),
+                        close,
+                      ],
+                    ),
+                  ),
+                  SizedBox(height: height - 4, child: matches),
+                ],
+              )
+            : SizedBox(
+                height: height,
+                child: Row(
+                  children: [
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: width * (tiny && width < 440 ? .51 : .62),
+                      ),
+                      child: controls,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(child: matches),
+                    close,
+                  ],
+                ),
+              ),
+      ),
+    );
+  }
 }

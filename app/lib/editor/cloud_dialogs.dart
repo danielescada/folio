@@ -105,7 +105,11 @@ extension CloudDialogs on _DeskState {
                       obscureText: hidden.contains(i),
                       keyboardType: i == optional
                           ? TextInputType.number
+                          : service == mega && i == 0
+                          ? TextInputType.emailAddress
                           : TextInputType.text,
+                      smartQuotesType: SmartQuotesType.disabled,
+                      smartDashesType: SmartDashesType.disabled,
                       textInputAction: i == labels.length - 1
                           ? TextInputAction.done
                           : TextInputAction.next,
@@ -300,7 +304,8 @@ extension CloudDialogs on _DeskState {
   }) async {
     final access = tokens['access_token'];
     if (access is! String || access.isEmpty) throw const CloudFailure('auth');
-    final refresh = tokens['refresh_token'] ?? previous;
+    final fresh = tokens['refresh_token'];
+    final refresh = fresh is String && fresh.isNotEmpty ? fresh : previous;
     if (refresh != null && previous != refresh) {
       final stored = await grants.save(client.provider, {
         'id': client.clientId,
@@ -344,6 +349,10 @@ extension CloudDialogs on _DeskState {
       'invalid' => t(
         'Cópia inválida. Verifique os arquivos do Fólio na nuvem.',
         'Invalid snapshot. Check your Fólio cloud files.',
+      ),
+      'incomplete' => t(
+        'O serviço devolveu uma lista incompleta. Nenhuma cópia foi enviada. Tente novamente.',
+        'The service returned a partial file list. Nothing was uploaded. Try again.',
       ),
       'size' => t(
         'A biblioteca excede o limite de sincronização.',

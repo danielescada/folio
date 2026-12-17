@@ -1,8 +1,10 @@
-import 'dart:ui' as ui;
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
 import '../review/review.dart';
+
+part 'markdown_document.dart';
 
 // Space consecutive colors around the hue circle, including beyond the
 // first seven groups in a long list of repeated words.
@@ -23,12 +25,233 @@ class _Mark {
   int? second;
 }
 
-// All offsets stay in the original Markdown, including during IME composition.
+// History stores source text even when a formatting command does not change
+// the displayed string. A plain TextEditingValue cannot undo that change.
+typedef _Snapshot = (String, TextSelection);
+
 class Manuscript extends TextEditingController {
   Manuscript(String value) : super(text: value);
+
+  _Markdown? _view;
+  _Markdown? _lastDocument;
+
+  _Markdown _parse(String source) {
+    final last = _lastDocument;
+    if (last != null && last.source == source) return last;
+    return _lastDocument = _Markdown(source, last);
+  }
+
+  List<_Tag>? _typing;
+  final _past = <_Snapshot>[], _future = <_Snapshot>[];
+  DateTime? _groupStart;
+  final List<_Mark> _sourceMarks = [];
+
+  String get markdown => _view?.source ?? text;
+  @override
+  set text(String source) {
+    _remember();
+    _typing = null;
+    _setSource(source, const TextSelection.collapsed(offset: -1));
+  }
+
+  bool get showMarkdown => _view == null;
+  TextSelection get _range => selection.isValid
+      ? selection
+      : TextSelection.collapsed(offset: text.length);
+  TextSelection get sourceSelection =>
+      _view?.mapSelection(_range, toSource: true) ?? _range;
+
+  set showMarkdown(bool show) {
+    if (show == showMarkdown) return;
+    final doc = _view ?? _parse(text);
+    final mapped = doc.mapSelection(selection, toSource: show);
+    _view = show ? null : doc;
+    _typing = null;
+    _groupStart = null;
+    _mapMarks();
+    _publish(
+      TextEditingValue(
+        text: show ? doc.source : doc.visible,
+        selection: mapped,
+      ),
+    );
+  }
+
+  void _publish(TextEditingValue next) {
+    if (value == next) {
+      notifyListeners();
+    } else {
+      super.value = next;
+    }
+  }
+
+  void _remember({bool typing = false}) {
+    final now = DateTime.now();
+    final last = _groupStart;
+    if (last == null || !typing || now.difference(last).inMilliseconds > 500) {
+      _groupStart = typing ? now : null;
+      _past.add((markdown, sourceSelection));
+      var size = 0;
+      for (int i = _past.length - 1; i > 0; i--) {
+        size += _past[i].$1.length;
+        if (size > 4000000 || _past.length - i >= 80) {
+          _past.removeRange(0, i);
+          break;
+        }
+      }
+    }
+    _future.clear();
+  }
+
+  void undo() => _restore(_past, _future);
+  void redo() => _restore(_future, _past);
+
+  void _restore(List<_Snapshot> from, List<_Snapshot> to) {
+    if (from.isEmpty) return;
+    to.add((markdown, sourceSelection));
+    final (source, caret) = from.removeLast();
+    _groupStart = null;
+    _typing = null;
+    _setSource(source, caret);
+  }
+
+  void _setSource(String source, TextSelection rawSelection) {
+    if (!showMarkdown) _view = _parse(source);
+    final visible =
+        _view?.mapSelection(rawSelection, toSource: false) ?? rawSelection;
+    _publish(
+      TextEditingValue(text: _view?.visible ?? source, selection: visible),
+    );
+  }
+
+  TextRange visibleRange(TextRange source) {
+    final doc = _view;
+    return doc == null
+        ? source
+        : TextRange(
+            start: doc.project(source.start),
+            end: doc.project(source.end),
+          );
+  }
+
+  void correct(TextRange range, String replacement) {
+    final end = range.start + replacement.length;
+    _remember();
+    _typing = null;
+    _setSource(
+      markdown.replaceRange(range.start, range.end, replacement),
+      TextSelection.collapsed(offset: end),
+    );
+  }
+
+  List<_Tag> get _styles =>
+      _typing ?? _view?.styles(_range.start, _range.end) ?? const [];
+  bool active(String marker) =>
+      !showMarkdown && _styles.any((t) => _kind(t) == marker);
+
+  // Prefer the actual caret/selection to an unconstrained text diff: in
+  // "aaa", inserting or deleting 'a' can otherwise change the wrong style.
+  (int, int, String) _change(TextEditingValue next) {
+    final old = text, input = next.text;
+    final s = _range;
+    final delta = input.length - old.length;
+    if (!s.isCollapsed &&
+        s.end + delta >= s.start &&
+        input.startsWith(old.substring(0, s.start)) &&
+        input.endsWith(old.substring(s.end))) {
+      return (s.start, s.end, input.substring(s.start, s.end + delta));
+    }
+    var a = 0, b = old.length, c = input.length;
+    final caret = next.selection.isValid ? next.selection.end : c;
+    while (c > caret &&
+        b > 0 &&
+        old.codeUnitAt(b - 1) == input.codeUnitAt(c - 1)) {
+      b--;
+      c--;
+    }
+    while (a < b && a < c && old.codeUnitAt(a) == input.codeUnitAt(a)) {
+      a++;
+    }
+    while (b > a && c > a && old.codeUnitAt(b - 1) == input.codeUnitAt(c - 1)) {
+      b--;
+      c--;
+    }
+    return (a, b, input.substring(a, c));
+  }
+
+  @override
+  set value(TextEditingValue next) {
+    if (next.text == text) {
+      if (next.selection != selection && selection.isValid) {
+        _typing = null;
+        _groupStart = null;
+      }
+      super.value = next;
+      return;
+    }
+    if (_continueList(next)) return;
+    final doc = _view;
+    if (doc == null) {
+      _remember(typing: true);
+      super.value = next;
+      return;
+    }
+    final (a, b, insert) = _change(next);
+    final tags = _typing ?? doc.styles(a, b);
+    final raw = doc.replace(a, b, insert, tags);
+    _remember(typing: selection.isCollapsed && !insert.contains('\n'));
+    final parsed = _parse(raw);
+    _view = parsed;
+    if (insert.contains('\n')) _typing = null;
+    if (parsed.visible == next.text) {
+      super.value = next;
+      return;
+    }
+
+    // Pasting Markdown or completing a typed delimiter can hide characters
+    // on both sides of the insertion. The platform only gets visible offsets.
+    final delta = parsed.visible.length - next.text.length;
+    int shift(int pos) =>
+        pos < 0 ? pos : (pos + delta).clamp(0, parsed.visible.length);
+    _publish(
+      TextEditingValue(
+        text: parsed.visible,
+        selection: next.selection.copyWith(
+          baseOffset: shift(next.selection.baseOffset),
+          extentOffset: shift(next.selection.extentOffset),
+        ),
+      ),
+    );
+  }
+
+  void _toggle(String marker, {String? url}) {
+    final r = _range;
+    if (r.isCollapsed) {
+      _typing = _withStyle(_styles, marker, !active(marker), url: url);
+      _groupStart = null;
+      notifyListeners();
+      return;
+    }
+    final raw = _view!.format(r.start, r.end, marker, url: url);
+    if (raw == markdown) return;
+    _remember();
+    _typing = null;
+    _view = _parse(raw);
+    _publish(
+      TextEditingValue(
+        text: _view!.visible,
+        selection: r.copyWith(
+          baseOffset: math.min(r.baseOffset, _view!.visible.length),
+          extentOffset: math.min(r.extentOffset, _view!.visible.length),
+        ),
+      ),
+    );
+  }
+
   List<_Mark> _marks = [];
   bool _spelling = false;
   void highlight(List<Finding> found, bool spelling) {
+    if (found.isEmpty && _sourceMarks.isEmpty) return;
     final marks = <TextRange, _Mark>{};
     for (final item in found) {
       for (final range in item.ranges) {
@@ -36,13 +259,20 @@ class Manuscript extends TextEditingController {
         if (mark.tone != item.tone) mark.second = item.tone;
       }
     }
-    _marks = marks.values.toList()
+    _sourceMarks
+      ..clear()
+      ..addAll(marks.values)
       ..sort((a, b) => a.range.start.compareTo(b.range.start));
     _spelling = spelling;
+    _mapMarks();
     notifyListeners();
   }
 
   void surround(String left, [String? right]) {
+    if (!showMarkdown) {
+      _toggle(left);
+      return;
+    }
     final end = right ?? left;
     final range = selection.isValid
         ? selection
@@ -64,40 +294,137 @@ class Manuscript extends TextEditingController {
     );
   }
 
-  void prefix(String marker) {
-    final range = selection.isValid
-        ? selection
-        : TextSelection.collapsed(offset: text.length);
-    final start = range.start == 0
-        ? 0
-        : text.lastIndexOf('\n', range.start - 1) + 1;
-    final lines = text.substring(start, range.end).split('\n');
-    final remove = lines.every((line) => line.startsWith(marker));
-    final adjusted = lines.indexed
-        .map((entry) {
-          final (i, line) = entry;
-          final symbol = marker == '1. ' ? (i + 1).toString() + '. ' : marker;
-          return remove ? line.substring(marker.length) : symbol + line;
-        })
-        .join('\n');
-    value = TextEditingValue(
-      text: text.replaceRange(start, range.end, adjusted),
-      selection: TextSelection.collapsed(offset: start + adjusted.length),
+  void addLink(String? label, String address) {
+    final url = address
+        .replaceAll(' ', '%20')
+        .replaceAll('(', '%28')
+        .replaceAll(')', '%29');
+    if (label == null) {
+      _toggle('[', url: url);
+      return;
+    }
+    final r = _range;
+    final tags = _withStyle(_styles, '[', true, url: url);
+    final raw = _view!.replace(r.start, r.end, label, tags);
+    _remember();
+    _typing = null;
+    _view = _parse(raw);
+    _publish(
+      TextEditingValue(
+        text: _view!.visible,
+        selection: TextSelection.collapsed(
+          offset: math.min(r.start + label.length, _view!.visible.length),
+        ),
+      ),
     );
   }
 
-  static final _prefix = RegExp(r'^(#{1,6}|>|[-+*])([ \t]+)');
-  static final _inline = RegExp(
-    r'(?<!\\)(?:\*\*\*[^*\n]+?\*\*\*|\*\*[^*\n]+?\*\*|(?<!\*)\*(?![\s*])[^*\n]+?(?<!\s)\*(?!\*)|'
-    r'(?<!\w)___[^_\n]+___(?!\w)|(?<!\w)__[^_\n]+__(?!\w)|(?<!\w)_[^_\n]+_(?!\w)|'
-    r'~~[^~\n]+~~|\x60[^\x60\n]+\x60|\[[^\]\n]+\]\((?:[^()\n]|\([^()\n]*\))*\))',
-  );
-  bool _showMarkdown = true;
-  bool get showMarkdown => _showMarkdown;
-  set showMarkdown(bool value) {
-    if (value == _showMarkdown) return;
-    _showMarkdown = value;
-    notifyListeners();
+  void _mapMarks() {
+    _marks = showMarkdown
+        ? _sourceMarks
+        : [
+            for (final mark in _sourceMarks)
+              _Mark(visibleRange(mark.range), mark.tone)..second = mark.second,
+          ];
+  }
+
+  static final _linePrefix = RegExp(r'^(#{1,6}|>|[-+*]|\d{1,9}\.)[ \t]');
+
+  // Enter at the end of an item continues a list. Enter on an empty item
+  // finishes it. Leave pasted blocks, composition and code to the normal path.
+  bool _continueList(TextEditingValue next) {
+    if (next.text.length != text.length + 1 ||
+        !selection.isValid ||
+        !selection.isCollapsed ||
+        next.isComposingRangeValid ||
+        !next.selection.isCollapsed)
+      return false;
+    final pos = selection.start;
+    if (next.selection.start != pos + 1 ||
+        next.text[pos] != '\n' ||
+        (pos < text.length && text[pos] != '\n'))
+      return false;
+    final doc = _view ?? _parse(text);
+    final line = doc.lines[doc.index(pos, raw: showMarkdown)];
+    if (line.literal || line.delimiter) return false;
+    final token = _linePrefix.firstMatch(line.raw)?[1];
+    if (token == null ||
+        token.startsWith('#') ||
+        token == '>' ||
+        next.text.replaceRange(pos, pos + 1, '') != text)
+      return false;
+    final empty = line.raw.substring(token.length).trim().isEmpty;
+    final number = token.endsWith('.')
+        ? int.parse(token.substring(0, token.length - 1))
+        : null;
+    if (number == 999999999) return false;
+    final symbol = number == null ? token : '${number + 1}.';
+    final insert = empty ? '' : '\n$symbol ';
+    final start = empty ? line.sourceStart : line.sourceEnd;
+    _remember();
+    _typing = null;
+    _setSource(
+      doc.source.replaceRange(start, line.sourceEnd, insert),
+      TextSelection.collapsed(offset: start + insert.length),
+    );
+    return true;
+  }
+
+  void prefix(String marker) {
+    final doc = _view ?? _parse(text);
+    final range = sourceSelection;
+    final first = doc.index(range.start, raw: true);
+    var last = doc.index(range.end, raw: true);
+    // A selection ending at column zero excludes the following paragraph.
+    if (last > first &&
+        (showMarkdown
+            ? range.end == doc.lines[last].sourceStart
+            : _range.end == doc.lines[last].start))
+      last--;
+    final edits = <(_Line, String)>[];
+    bool matches(String old) => switch (marker) {
+      '1. ' => old.endsWith('. '),
+      '- ' => const {'- ', '* ', '+ '}.contains(old),
+      _ => old == marker,
+    };
+    for (var i = first; i <= last; i++) {
+      final line = doc.lines[i];
+      if (line.delimiter ||
+          line.literal ||
+          (first != last && line.raw.trim().isEmpty))
+        continue;
+      final prefix = _linePrefix.firstMatch(line.raw)?[0] ?? '';
+      edits.add((line, prefix));
+    }
+    if (edits.isEmpty) return;
+    final remove = edits.every((e) => matches(e.$2.replaceAll('\t', ' ')));
+    final out = StringBuffer();
+    var cursor = 0;
+    var base = range.baseOffset, extent = range.extentOffset;
+    for (final (i, edit) in edits.indexed) {
+      final (line, old) = edit;
+      final at = line.sourceStart;
+      final replacement = remove
+          ? ''
+          : marker == '1. '
+          ? '${i + 1}. '
+          : marker;
+      out.write(doc.source.substring(cursor, at));
+      out.write(replacement);
+      cursor = at + old.length;
+      int delta(int offset) => offset < at
+          ? 0
+          : replacement.length - math.min(offset - at, old.length);
+      base += delta(range.baseOffset);
+      extent += delta(range.extentOffset);
+    }
+    out.write(doc.source.substring(cursor));
+    _remember();
+    _typing = null;
+    _setSource(
+      out.toString(),
+      range.copyWith(baseOffset: base, extentOffset: extent),
+    );
   }
 
   @override
@@ -166,124 +493,49 @@ class Manuscript extends TextEditingController {
     final muted = TextStyle(
       color: dark ? const Color(0xff8ca499) : const Color(0xff829389),
     );
-    void marker(int start, int end, {bool bullet = false}) {
-      if (end <= start) return;
-      if (showMarkdown) {
-        emit(start, end, muted);
-      } else {
-        spans.add(_RenderedMarker(text.substring(start, end), bullet));
+    final doc = _view ?? _parse(text);
+    for (final line in doc.lines) {
+      final start = showMarkdown ? line.sourceStart : line.start;
+      final end = showMarkdown ? line.sourceEnd : line.end;
+      TextStyle? base;
+      if (line.literal) {
+        base = const TextStyle(fontFamily: 'monospace');
+      } else if (line.prefix.startsWith('#')) {
+        base = TextStyle(
+          fontSize:
+              (style?.fontSize ?? 19) *
+              (line.prefix.startsWith('##') ? 1.2 : 1.45),
+          fontWeight: FontWeight.bold,
+        );
+      } else if (line.prefix.startsWith('>')) {
+        base = const TextStyle(fontStyle: FontStyle.italic);
       }
-    }
-
-    void inline(int from, int to, TextStyle? base, int depth) {
-      if (from >= to) return;
-      if (depth > 4) {
-        emit(from, to, base);
-        return;
+      var cursor = start;
+      for (final run in line.runs) {
+        final offset = start + (showMarkdown ? run.raw : run.start);
+        emit(cursor, offset, muted);
+        var face = line.bullet != null && run.start == 0 && showMarkdown
+            ? muted
+            : base;
+        for (final tag in run.tags) {
+          final emphasis = switch (_kind(tag)) {
+            '**' => const TextStyle(fontWeight: FontWeight.bold),
+            '*' => const TextStyle(fontStyle: FontStyle.italic),
+            '[' => TextStyle(
+              color: Theme.of(context).colorScheme.primary,
+              decoration: TextDecoration.underline,
+            ),
+            '~~' => const TextStyle(decoration: TextDecoration.lineThrough),
+            _ => const TextStyle(fontFamily: 'monospace'),
+          };
+          face = face?.merge(emphasis) ?? emphasis;
+        }
+        cursor = offset + run.text.length;
+        emit(offset, cursor, face);
       }
-      final source = text.substring(from, to);
-      int cursor = from;
-      for (final m in _inline.allMatches(source)) {
-        final a = from + m.start, b = from + m.end, s = m[0]!;
-        emit(cursor, a, base);
-        int left = 1, right = 1;
-        TextStyle emphasis;
-        if (s.startsWith('[')) {
-          right = s.length - s.indexOf('](');
-          emphasis = TextStyle(
-            color: Theme.of(context).colorScheme.primary,
-            decoration: TextDecoration.underline,
-          );
-        } else if (s.startsWith('~~')) {
-          left = right = 2;
-          emphasis = const TextStyle(decoration: TextDecoration.lineThrough);
-        } else if (s.startsWith('\x60')) {
-          emphasis = const TextStyle(fontFamily: 'monospace');
-        } else {
-          left = right = s.startsWith(s[0] * 3)
-              ? 3
-              : s.startsWith(s[0] * 2)
-              ? 2
-              : 1;
-          emphasis = TextStyle(
-            fontWeight: left >= 2 ? FontWeight.bold : null,
-            fontStyle: left != 2 ? FontStyle.italic : null,
-          );
-        }
-        marker(a, a + left);
-        final style = base?.merge(emphasis) ?? emphasis;
-        if (s.startsWith('\x60')) {
-          emit(a + left, b - right, style);
-        } else {
-          inline(a + left, b - right, style, depth + 1);
-        }
-        marker(b - right, b);
-        cursor = b;
-      }
-      emit(cursor, to, base);
-    }
-
-    var offset = 0;
-    String? fence;
-    while (offset < text.length) {
-      final newline = text.indexOf('\n', offset);
-      final end = newline < 0 ? text.length : newline;
-      final line = text.substring(offset, end);
-      final code = _fenced.firstMatch(line);
-      if (fence != null || code != null) {
-        if (fence == null) {
-          fence = code![1]!;
-          marker(offset, end);
-        } else if (code != null &&
-            code[1]!.startsWith(fence) &&
-            code[2]!.trim().isEmpty) {
-          fence = null;
-          marker(offset, end);
-        } else {
-          emit(offset, end, const TextStyle(fontFamily: 'monospace'));
-        }
-      } else {
-        final prefix = _prefix.firstMatch(line);
-        TextStyle? base;
-        if (prefix != null) {
-          final symbol = prefix[1]!;
-          if (symbol.startsWith('#')) {
-            base = TextStyle(
-              fontSize:
-                  (style?.fontSize ?? 19) * (symbol.length == 1 ? 1.45 : 1.2),
-              fontWeight: FontWeight.bold,
-            );
-          } else if (symbol == '>') {
-            base = const TextStyle(fontStyle: FontStyle.italic);
-          }
-          marker(offset, offset + prefix.end, bullet: base == null);
-          offset += prefix.end;
-        }
-        inline(offset, end, base, 0);
-      }
-      if (newline < 0) break;
-      emit(end, end + 1, null);
-      offset = end + 1;
+      emit(cursor, end, muted);
+      if (end < text.length) emit(end, end + 1, null);
     }
     return TextSpan(style: style, children: spans);
-  }
-
-  static final _fenced = RegExp(r'^ {0,3}(\x60{3,}|~{3,})(.*)$');
-}
-
-// The paragraph sees one zero-width joiner per UTF-16 code unit. EditableText,
-// clipboard, undo and selection still see the original Markdown via TextSpan.
-class _RenderedMarker extends TextSpan {
-  _RenderedMarker(String source, bool bullet)
-    : rendered = bullet ? '•' + source.substring(1) : '\u2060' * source.length,
-      super(text: source, semanticsLabel: bullet ? '• ' : '');
-  final String rendered;
-  @override
-  void build(
-    ui.ParagraphBuilder builder, {
-    TextScaler textScaler = TextScaler.noScaling,
-    List<PlaceholderDimensions>? dimensions,
-  }) {
-    builder.addText(rendered);
   }
 }

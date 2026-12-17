@@ -62,6 +62,7 @@ List<Entry> checkedRows(Object? data) {
         r['body'] is! String ||
         r['past'] is! List ||
         !(r['past'] as List).every(validId) ||
+        (r['past'] as List).contains(r['rev']) ||
         (r.containsKey('deleted') && r['deleted'] is! bool) ||
         (r.containsKey('archived') && r['archived'] is! bool)) {
       throw const FormatException('Invalid record');
@@ -92,21 +93,40 @@ List<Entry> mergeRows(List<Entry> local, List<Entry> remote) {
   for (final incoming in checkedRows(remote)) {
     final id = incoming['id'] as String;
     final old = index[id];
-    if (old != null &&
-        (old['deleted'] == true || incoming['deleted'] == true)) {
-      index[id] = deletion(old, incoming);
-      continue;
-    }
-    if (old == null || incoming['past'].contains(old['rev'])) {
+    if (old == null) {
       index[id] = incoming;
       continue;
     }
-    if (old['past'].contains(incoming['rev'])) continue;
+    if (old['book'] != incoming['book']) {
+      throw const FormatException('Inconsistent book');
+    }
+    if (old['deleted'] == true || incoming['deleted'] == true) {
+      index[id] = deletion(old, incoming);
+      continue;
+    }
+    final newer = incoming['past'].contains(old['rev']);
+    final older = old['past'].contains(incoming['rev']);
+    if (newer && older) throw const FormatException('Revision cycle');
+    // A previously merged conflict may only be known to one side. Carry
+    // its history forward even when a newer revision wins outright.
     final history = <String>{
       ...List<String>.from(old['past']),
       ...List<String>.from(incoming['past']),
     };
+    if (newer || older) {
+      index[id] = {
+        ...(newer ? incoming : old),
+        'past': history.toList()..sort(),
+      };
+      continue;
+    }
     final order = (old['rev'] as String).compareTo(incoming['rev']);
+    if (order == 0 &&
+        (old['title'] != incoming['title'] ||
+            old['body'] != incoming['body'] ||
+            (old['archived'] == true) != (incoming['archived'] == true))) {
+      throw const FormatException('Inconsistent revision');
+    }
     final (winner, other) = order <= 0 ? (old, incoming) : (incoming, old);
     if (order != 0) {
       final copy = 'c-' + (other['rev'] as String);

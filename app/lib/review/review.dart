@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:isolate';
 
 import 'package:flutter/services.dart';
@@ -9,8 +10,10 @@ import 'udpipe.dart';
 export 'reading.dart';
 
 part 'classes.dart';
+part 'cliches.dart';
 part 'grammar.dart';
 part 'issues.dart';
+part 'pronouns.dart';
 part 'syntax.dart';
 
 final _lex = vocabulary
@@ -52,11 +55,26 @@ void _collect(
   TextRange range, {
   int tone = 0,
 }) {
-  groups
-      .putIfAbsent((tone, word), () => Finding(word, tone: tone))
-      .ranges
-      .add(range);
+  final ranges = groups.putIfAbsent((
+    tone,
+    word,
+  ), () => Finding(word, tone: tone)).ranges;
+  // A contraction may have two syntactic tokens at one surface position.
+  if (ranges.isEmpty || ranges.last != range) ranges.add(range);
 }
+
+List<Finding> _byFrequency(Iterable<Finding> findings) =>
+    findings.toList()..sort((a, b) {
+      final count = b.ranges.length.compareTo(a.ranges.length);
+      if (count != 0) return count;
+      final first = a.ranges.first.start.compareTo(b.ranges.first.start);
+      return first != 0 ? first : a.tone.compareTo(b.tone);
+    });
+
+const longNoteThreshold = 12000;
+
+Future<String> _proseInBackground(String text) =>
+    Isolate.run(() => proseText(text));
 
 Future<List<Finding>> analyzeText(
   String text,
@@ -68,7 +86,11 @@ Future<List<Finding>> analyzeText(
   bool Function()? isCurrent,
 }) async {
   final original = text;
-  text = proseText(text);
+  if (isCurrent?.call() == false) return [];
+  text = original.length >= longNoteThreshold
+      ? await _proseInBackground(original)
+      : proseText(original);
+  if (isCurrent?.call() == false) return [];
   final pt = db.pt;
   final groupForms = tool == 1 && db.prefs['groupForms'] == 'yes';
   final useModel =
@@ -100,9 +122,81 @@ Future<List<Finding>> analyzeText(
     }
   }
   if (isCurrent?.call() == false) return [];
+  // Only immutable request data goes to a worker. Never capture the library,
+  // its platform backend, the editor state or the cancellation callback.
+  final request = (
+    text: text,
+    original: original,
+    tool: tool,
+    part: part,
+    pt: pt,
+    classes: classes,
+    syntax: syntax,
+    hideCommon: db.prefs['hideCommon'] != 'no',
+    openings: db.prefs['svoStartOnly'] == 'yes',
+  );
+  final matches = text.length >= longNoteThreshold
+      ? await _inBackground(request)
+      : _collectMatches(request);
+  if (isCurrent?.call() == false) return [];
+  if (tool != 0) return matches;
+  final errors = await dictionaryCheck(pt ? 'pt' : 'en', [
+    for (final f in matches)
+      if (f.note == null) f.word,
+  ]);
+  if (isCurrent?.call() == false) return [];
+  final corrections = <Finding>[];
+  for (final match in matches) {
+    if (match.note == null) {
+      final suggestions = errors[match.word];
+      if (suggestions == null) continue;
+      match.suggestions = suggestions;
+    }
+    corrections.add(match);
+  }
+  return _byFrequency(corrections);
+}
+
+typedef _ReviewRequest = ({
+  String text,
+  String original,
+  int tool,
+  int part,
+  bool pt,
+  bool hideCommon,
+  bool openings,
+  Set<WordClass>? classes,
+  UdDocument? syntax,
+});
+
+Future<List<Finding>> _inBackground(_ReviewRequest request) =>
+    Isolate.run(() => _collectMatches(request));
+
+List<Finding> _collectMatches(_ReviewRequest request) {
+  final (
+    :text,
+    :original,
+    :tool,
+    :part,
+    :pt,
+    :hideCommon,
+    :openings,
+    :classes,
+    :syntax,
+  ) = request;
   switch (tool) {
     case 0:
-      final corrections = grammar(text, pt, syntax: syntax);
+      // Keep suggestions with different meanings or replacements separate.
+      final corrections = <(String, String?, String), Finding>{};
+      for (final f in grammar(text, pt, syntax: syntax)) {
+        final key = (f.word, f.note, f.suggestions.single);
+        final previous = corrections[key];
+        if (previous == null) {
+          corrections[key] = f;
+        } else if (previous.ranges.last != f.ranges.single) {
+          previous.ranges.add(f.ranges.single);
+        }
+      }
       final groups = <String, Finding>{};
       for (final m in words.allMatches(text)) {
         final w = m[0]!;
@@ -111,25 +205,15 @@ Future<List<Finding>> analyzeText(
             .ranges
             .add(TextRange(start: m.start, end: m.end));
       }
-      final errors = await dictionaryCheck(
-        pt ? 'pt' : 'en',
-        groups.keys.toList(),
-      );
-      for (final e in errors.entries) {
-        final f = groups[e.key]!;
-        f.suggestions = e.value.where((s) => s.isNotEmpty).toList();
-        corrections.add(f);
-      }
-      return corrections;
+      return [...corrections.values, ...groups.values];
     case 1:
-      final hide = db.prefs['hideCommon'] != 'no',
-          ignored = _common[pt ? 0 : 1];
+      final ignored = _common[pt ? 0 : 1];
       final groups = <String, Finding>{};
       final lemmas = syntax == null ? null : _lemmas(syntax, pt);
       for (final m in words.allMatches(text)) {
         final token = Token(m);
         final w = lemmas?[token.range] ?? token.key;
-        if (hide &&
+        if (hideCommon &&
             (token.key.length < 3 ||
                 ignored.contains(token.key) ||
                 ignored.contains(w)))
@@ -139,20 +223,17 @@ Future<List<Finding>> analyzeText(
             .ranges
             .add(TextRange(start: m.start, end: m.end));
       }
-      final repeats = groups.values.where((g) => g.ranges.length > 1).toList()
-        ..sort((a, b) {
-          final count = b.ranges.length.compareTo(a.ranges.length);
-          return count != 0
-              ? count
-              : a.ranges.first.start.compareTo(b.ranges.first.start);
-        });
+      final repeats = _byFrequency(
+        groups.values.where((g) => g.ranges.length > 1),
+      );
       return [
         for (final (i, g) in repeats.indexed)
           Finding(g.word, tone: i)..ranges.addAll(g.ranges),
       ];
     case 2:
       final selected = classes ?? {WordClass.values[part]};
-      if (syntax != null) return _classified(text, syntax, pt, selected);
+      if (syntax != null)
+        return _byFrequency(_classified(text, syntax, pt, selected));
       final groups = <Object, Finding>{};
       for (final sentence in sentences(text)) {
         for (final (i, token) in sentence.tokens.indexed) {
@@ -162,11 +243,15 @@ Future<List<Finding>> analyzeText(
           }
         }
       }
-      return groups.values.toList();
+      return _byFrequency(groups.values);
     case 3:
-      if (syntax != null)
-        return _syntaxIssues(original, syntax, pt, Issue.values[part]);
-      return _issues(text, pt, Issue.values[part]);
+      final issue = Issue.values[part];
+      // The openings preference applies to the SVO branch only.
+      return _byFrequency(
+        syntax == null
+            ? _issues(text, pt, issue, openings: openings)
+            : _syntaxIssues(original, syntax, pt, issue, openings: openings),
+      );
     case 4:
       return _lengths(text, pt, LengthFilter.values[part], syntax, original);
     default:
@@ -232,7 +317,7 @@ List<Finding> _lengths(
 // Only a language change replaces it, so an edit does not rebuild 400k roots.
 typedef _Errors = Map<String, List<String>>;
 typedef _Checker = _Errors Function(List<String>);
-typedef _Job = (SendPort, String, String, String, List<String>);
+typedef _Job = (SendPort, String, List<String>);
 
 final _worker = _spawnWorker();
 Future<SendPort> _spawnWorker() async {
@@ -249,17 +334,34 @@ void _serve(SendPort ready) async {
   final commands = ReceivePort();
   ready.send(commands.sendPort);
   String? loaded;
-  late _Checker check;
+  _Checker? check;
+  Timer? idle;
   await for (final message in commands) {
-    final (reply, lang, dic, aff, keys) = message as _Job;
+    final (reply, lang, keys) = message as _Job;
+    idle?.cancel();
     try {
-      if (loaded != lang) {
-        check = _dictionary(dic, aff);
-        loaded = lang;
+      if (loaded != lang || check == null) {
+        final assets = ReceivePort();
+        try {
+          check = null;
+          reply.send(assets.sendPort);
+          final data = await assets.first.timeout(const Duration(seconds: 30));
+          if (data is! (String, String))
+            throw const FormatException('Dictionary assets');
+          check = _dictionary(data.$1, data.$2, lang == 'pt');
+          loaded = lang;
+        } finally {
+          assets.close();
+        }
       }
-      reply.send(check(keys));
+      reply.send(check!(keys));
     } catch (error) {
       reply.send(error.toString());
+    } finally {
+      idle = Timer(const Duration(minutes: 3), () {
+        check = null;
+        loaded = null;
+      });
     }
   }
 }
@@ -270,22 +372,32 @@ Future<_Errors> dictionaryCheck(String lang, List<String> keys) async {
   final worker = await _worker;
   final reply = ReceivePort();
   try {
-    worker.send((
-      reply.sendPort,
-      lang,
-      await rootBundle.loadString('$base.dic'),
-      await rootBundle.loadString('$base.aff'),
-      keys,
-    ));
-    final result = await reply.first.timeout(const Duration(seconds: 30));
-    if (result is String) throw FormatException(result);
-    return result as _Errors;
+    worker.send((reply.sendPort, lang, keys));
+    await for (final result in reply.timeout(const Duration(seconds: 30))) {
+      if (result is SendPort) {
+        try {
+          final files = await Future.wait([
+            rootBundle.loadString('$base.dic', cache: false),
+            rootBundle.loadString('$base.aff', cache: false),
+          ]);
+          result.send((files.first, files.last));
+        } catch (_) {
+          result.send(null);
+          rethrow;
+        }
+      } else if (result is _Errors) {
+        return result;
+      } else {
+        throw const FormatException('Dictionary analysis');
+      }
+    }
+    throw StateError('Dictionary worker');
   } finally {
     reply.close();
   }
 }
 
-_Checker _dictionary(String dic, String aff) {
+_Checker _dictionary(String dic, String aff, bool pt) {
   final roots = <String, String>{};
   for (final line in dic.split('\n').skip(1)) {
     final s = line.trim().split('/');
@@ -327,26 +439,76 @@ _Checker _dictionary(String dic, String aff) {
     return false;
   }
 
+  const marks = {
+    'a': 'áãâà',
+    'e': 'éê',
+    'i': 'í',
+    'o': 'óõô',
+    'u': 'úü',
+    'c': 'ç',
+  };
+  final alphabet = "abcdefghijklmnopqrstuvwxyz'áéíóúâêôãõçà".split('');
+  List<String>? inspect(String original) {
+    final w = wordKey(original);
+    if (w.isEmpty ||
+        w.length > 45 ||
+        known(original.replaceAll('’', "'")) ||
+        known(w))
+      return null;
+    final suggestions = <String>{};
+    void check(String s) {
+      if (s == w || !roots.containsKey(s)) return;
+      final styled = _caseLike(original, s);
+      suggestions.add(
+        original.contains('’') ? styled.replaceAll("'", '’') : styled,
+      );
+    }
+
+    // Accents and neighbouring key swaps often recover the intended word
+    // before more distant single-letter substitutions fill the suggestion list.
+    for (var i = 0; i < w.length && suggestions.length < 5; i++) {
+      if (i + 1 < w.length && w[i] != w[i + 1]) {
+        check(w.replaceRange(i, i + 2, w[i + 1] + w[i]));
+      }
+      if (!pt) continue;
+      for (final accent in (marks[w[i]] ?? '').split('')) {
+        final candidate = w.replaceRange(i, i + 1, accent);
+        check(candidate);
+        // Words such as "coração" and "açúcar" need two diacritics.
+        if (w.length > 24) continue;
+        for (int j = i + 1; j < w.length; j++) {
+          final choices = marks[w[j]];
+          if (choices == null) continue;
+          for (final other in choices.split('')) {
+            check(candidate.replaceRange(j, j + 1, other));
+          }
+        }
+      }
+    }
+    for (var i = 0; i <= w.length && suggestions.length < 5; i++) {
+      final left = w.substring(0, i),
+          right = i < w.length ? w.substring(i + 1) : '';
+      check(left + right);
+      for (final c in alphabet) {
+        check(left + c + right);
+        check(left + c + w.substring(i));
+      }
+    }
+    return suggestions.take(5).toList();
+  }
+
+  // Reuse checks for unchanged words while the author types. Bound the
+  // cache and discard it with the dictionary on a language change.
+  final cache = <String, List<String>?>{};
   return (List<String> keys) {
     final result = <String, List<String>>{};
     for (final original in keys) {
-      final w = original.toLowerCase();
-      if (w.length > 45 || known(original) || known(w)) continue;
-      final suggestions = <String>{};
-      for (var i = 0; i <= w.length && suggestions.length < 5; i++) {
-        final left = w.substring(0, i),
-            right = i < w.length ? w.substring(i + 1) : '';
-        void check(String s) {
-          if (s != w && roots.containsKey(s)) suggestions.add(s);
-        }
-
-        check(left + right);
-        for (final c in 'abcdefghijklmnopqrstuvwxyzáéíóúâêôãõçà'.split('')) {
-          check(left + c + right);
-          check(left + c + w.substring(i));
-        }
+      if (original.length > 90) continue;
+      if (cache.length >= 8192 && !cache.containsKey(original)) {
+        cache.remove(cache.keys.first);
       }
-      result[original] = suggestions.take(5).toList();
+      final choices = cache.putIfAbsent(original, () => inspect(original));
+      if (choices != null) result[original] = choices;
     }
     return result;
   };

@@ -27,7 +27,7 @@ Future<LocalStore> _initialize() async {
   );
 }
 
-final _storage = _initialize();
+LocalStore? _storage;
 
 Future<dynamic> request(String method, Entry args) async {
   if (method == 'open' || method == 'export' || method == 'directory')
@@ -37,7 +37,9 @@ Future<dynamic> request(String method, Entry args) async {
         ? await _system.invokeMapMethod<String, String>('paired')
         : await linuxPaired();
   }
-  final store = await _storage;
+  // Cache only a successful lookup. Retry must ask Android for its private
+  // directory again if the platform channel failed on startup.
+  final store = _storage ??= await _initialize();
   if (method != 'bluetooth' && method != 'cloud')
     return store.call(method, args);
   final snapshot = await store.call(
@@ -60,12 +62,27 @@ Future<dynamic> request(String method, Entry args) async {
     return commit(merged);
   }
   if (!Platform.isAndroid) return commit(await linuxSync(rows, args));
-  await _system.invokeMethod<void>('accept', {
-    'address': args['address'],
-    'uuid': serviceId,
+  final wait = args['wait'] as PeerWait?;
+  wait?.check();
+  wait?.cancelled.then((_) async {
+    try {
+      await _system.invokeMethod<void>('cancelAccept');
+    } on PlatformException {
+      // The activity may already be shutting down.
+    }
   });
   final link = _AndroidLink();
   try {
+    try {
+      await _system.invokeMethod<void>('accept', {
+        'address': args['address'],
+        'uuid': serviceId,
+      });
+    } on PlatformException {
+      wait?.check();
+      rethrow;
+    }
+    wait?.connected();
     return await androidExchange(link, rows, commit);
   } finally {
     await link.close();
@@ -80,7 +97,13 @@ Future<dynamic> _file(String method, Entry args) async {
         'bytes': utf8.encode(args['text']),
       });
     }
-    final data = await _system.invokeMapMethod<String, dynamic>('open', limit);
+    final Map<String, dynamic>? data;
+    try {
+      data = await _system.invokeMapMethod<String, dynamic>('open', limit);
+    } on PlatformException catch (error) {
+      if (error.code == 'size') throw const FormatException('16 MiB');
+      rethrow;
+    }
     return data == null
         ? null
         : {'name': data['name'], 'text': utf8.decode(data['bytes'])};
@@ -92,13 +115,16 @@ Future<dynamic> _file(String method, Entry args) async {
   if (path == null || method == 'directory') return path;
   final file = File(path);
   if (method == 'export') {
-    await file.writeAsString(args['text'], flush: true);
+    await LocalStore.exportMarkdown(path, args['text']);
     return true;
+  }
+  if (await FileSystemEntity.type(file.path) != FileSystemEntityType.file) {
+    throw FileSystemException('Invalid document', file.path);
   }
   if (await file.length() > limit) throw const FormatException('16 MiB');
   return {
     'name': file.uri.pathSegments.last,
-    'text': await file.readAsString(),
+    'text': utf8.decode(await file.readAsBytes()),
   };
 }
 

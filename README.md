@@ -2,7 +2,7 @@
 
 Folio is a minimalist Markdown editor for writing novels, short stories, and essays. Write and revise offline in English or Portuguese on **Linux** and **Android phones and tablets**.
 
-[Download for Linux](https://github.com/danielescada/folio/releases/download/0.0.1/Folio-x86_64.AppImage) · [Download for Android](https://github.com/danielescada/folio/releases/download/0.0.1/Folio-Android.apk) · [Installation and release notes](https://github.com/danielescada/folio/releases/tag/0.0.1)
+[Download for Linux](https://github.com/danielescada/folio/releases/download/0.0.2/Folio-x86_64.AppImage) · [Download for Android](https://github.com/danielescada/folio/releases/download/0.0.2/Folio-Android.apk) · [Installation and release notes](https://github.com/danielescada/folio/releases/tag/0.0.2)
 
 [User guide in English](docs/guide.en.md) · [Guia em português](docs/guide.pt-BR.md)
 

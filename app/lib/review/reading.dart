@@ -2,6 +2,30 @@ import 'dart:math' as math;
 import 'dart:ui' show TextRange;
 
 final words = RegExp(r"[\p{L}\p{M}]+(?:['’-][\p{L}\p{M}]+)*", unicode: true);
+
+// Normalize only lookup keys. A combining accent occupies its own UTF-16
+// position in the manuscript and must remain part of the selected range.
+const _accents = {
+  'a\u0301': 'á',
+  'a\u0300': 'à',
+  'a\u0302': 'â',
+  'a\u0303': 'ã',
+  'c\u0327': 'ç',
+  'e\u0301': 'é',
+  'e\u0302': 'ê',
+  'i\u0301': 'í',
+  'o\u0301': 'ó',
+  'o\u0302': 'ô',
+  'o\u0303': 'õ',
+  'u\u0301': 'ú',
+  'u\u0308': 'ü',
+};
+final _combining = RegExp(r'[aceiou][\u0300-\u0303\u0308\u0327]');
+String wordKey(String source) {
+  final key = source.toLowerCase().replaceAll('’', "'");
+  return key.replaceAllMapped(_combining, (m) => _accents[m[0]] ?? m[0]!);
+}
+
 // Replace non-prose spans with an opaque marker of the same UTF-16 length.
 // A regular space would let a correction span a URL and delete it.
 final _fence = RegExp(r'^ {0,3}(\x60{3,}|~{3,})(.*)$');
@@ -50,10 +74,10 @@ final _possibleMarkup = RegExp(
 );
 
 class Token {
-  Token(RegExpMatch m) : start = m.start, end = m.end, raw = m[0]!;
+  Token(Match m) : start = m.start, end = m.end, raw = m[0]!;
   final int start, end;
   final String raw;
-  late final String key = raw.toLowerCase().replaceAll('’', "'");
+  late final String key = wordKey(raw);
   bool get capitalized => raw[0] != raw[0].toLowerCase();
   TextRange get range => TextRange(start: start, end: end);
 }
@@ -67,7 +91,10 @@ class Sentence {
   TextRange get range => TextRange(start: start, end: end);
 }
 
-final _break = RegExp(r'[.?!…]+[”’»")\]]*|\r?\n\s*\r?\n|\r?\n(?=[#>*-])');
+final _break = RegExp(
+  r'[.?!…]+[”’»")\]]*|\r?\n\s*\r?\n|\r?\n(?=[ \t]*(?:#{1,6}|>|[-+*]|\d{1,9}\.)[ \t])',
+);
+final _paragraphGap = RegExp(r'\r?\n[ \t]*\r?\n');
 const _abbreviated = {
   'mr',
   'mrs',
@@ -98,7 +125,7 @@ Iterable<Sentence> sentences(String text) sync* {
       final abbreviation =
           stop != null &&
           stop[0] == '.' &&
-          !gap.contains('\n\n') &&
+          !_paragraphGap.hasMatch(gap) &&
           (_abbreviated.contains(last.key) ||
               (last.raw.length == 1 &&
                   last.capitalized &&
@@ -114,7 +141,17 @@ Iterable<Sentence> sentences(String text) sync* {
     }
     line.add(token);
   }
-  if (line.isNotEmpty) yield Sentence(line, text.trimRight().length);
+  if (line.isNotEmpty) {
+    final last = line.last;
+    final tail = text.substring(last.end);
+    final stop = _break.firstMatch(tail);
+    final end = stop == null
+        ? tail.replaceFirst(RegExp(r'[\s\uFFFC]+$'), '').length
+        : stop[0]!.startsWith(RegExp(r'\s'))
+        ? 0
+        : stop.end;
+    yield Sentence(line, last.end + end);
+  }
 }
 
 final _ptVowels = RegExp(

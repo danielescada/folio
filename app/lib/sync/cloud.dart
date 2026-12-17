@@ -6,6 +6,7 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 
 import '../library/records.dart';
 
@@ -55,19 +56,41 @@ Future<List<Entry>> exchangeCloud(
   RemoteFile? previous;
   var total = 0;
   if (snapshots.length > 128) throw const CloudFailure('size');
+  final seen = <String>{};
   for (final item in snapshots) {
+    if (item.id.isEmpty || !seen.add(item.id))
+      throw const CloudFailure('conflict');
     if (item.size < 0 || item.size > limit || (total += item.size) > 4 * limit)
       throw const CloudFailure('size');
+  }
+  Uint8List? lastUpload;
+  for (final item in snapshots) {
     final bytes = await remote.read(item);
     if (item.size != bytes.length) throw const CloudFailure('conflict');
     rows = await Isolate.run(() => _combine(rows, bytes));
-    if (item.name == name) previous = item;
+    if (item.name == name) {
+      // MEGA may have more than one version after an interrupted upload.
+      // Let its normal write path consolidate those versions.
+      lastUpload = previous == null ? bytes : null;
+      previous = item;
+    }
   }
-  // The local envelope needs slightly more room than a .folio snapshot.
-  encodeDocument({'version': device, 'items': rows});
-  await remote.write(name, encodeDocument(rows), previous);
+  final payload = await _prepareSnapshot(device, rows, lastUpload);
+  if (payload != null) await remote.write(name, payload, previous);
   return rows;
 }
+
+Future<Uint8List?> _prepareSnapshot(
+  String device,
+  List<Entry> rows,
+  Uint8List? previous,
+) => Isolate.run(() {
+  // Check that the merged snapshot also fits inside library.json.
+  final overhead = encodeDocument({'version': device, 'items': []}).length - 2;
+  final data = utf8.encode(jsonEncode(rows));
+  if (data.length + overhead > limit) throw const CloudFailure('size');
+  return listEquals(data, previous) ? null : data;
+});
 
 List<Entry> _combine(List<Entry> local, Uint8List bytes) {
   try {
@@ -83,9 +106,13 @@ class WebResult {
   final String? location;
   WebResult(this.status, this.bytes, [this.location]);
   Entry get json {
-    final value = jsonDecode(utf8.decode(bytes));
-    if (value is! Entry) throw const CloudFailure('invalid');
-    return value;
+    try {
+      final value = jsonDecode(utf8.decode(bytes));
+      if (value is Entry) return value;
+    } on FormatException {
+      throw const CloudFailure('invalid');
+    }
+    throw const CloudFailure('invalid');
   }
 }
 
@@ -155,6 +182,7 @@ class RestCloud implements CloudFiles {
     Entry? json,
     List<int>? data,
     String? type,
+    bool download = false,
     Map<String, String> extra = const {},
   }) async {
     final response = await send(method, uri, {
@@ -163,13 +191,17 @@ class RestCloud implements CloudFiles {
       ...extra,
     }, json != null ? utf8.encode(jsonEncode(json)) : data);
     if (provider == oneDrive &&
+        download &&
         method == 'GET' &&
         response.status == 302 &&
         response.location != null) {
       // Graph returns a short-lived, pre-authorized file URL. No bearer token
       // or other original header may accompany this separate request.
       final target = Uri.parse(response.location!);
-      if (target.scheme != 'https' || target.userInfo.isNotEmpty)
+      if (target.scheme != 'https' ||
+          target.userInfo.isNotEmpty ||
+          target.host.isEmpty ||
+          target.port != 443)
         throw const CloudFailure('invalid');
       return checked(await send('GET', target, {}, null));
     }
@@ -180,12 +212,13 @@ class RestCloud implements CloudFiles {
   Future<List<RemoteFile>> list() async {
     final files = <RemoteFile>[];
     String? cursor;
+    final visited = <String>{};
     if (provider == oneDrive) {
       final root = await _call(
         'GET',
         Uri.https(_graph, '/v1.0/me/drive/special/approot'),
       );
-      _root = root.json['id'] as String;
+      _root = _fileId(root.json['id']);
     }
     int pages = 0;
     do {
@@ -212,11 +245,13 @@ class RestCloud implements CloudFiles {
             Uri.https(_google, '/drive/v3/files', {
               'spaces': 'appDataFolder',
               'q': "trashed = false and 'appDataFolder' in parents",
-              'fields': 'nextPageToken,files(id,name,size)',
+              'fields': 'nextPageToken,incompleteSearch,files(id,name,size)',
               'pageSize': '100',
               if (cursor != null) 'pageToken': cursor,
             }),
           )).json;
+          if (page['incompleteSearch'] == true)
+            throw const CloudFailure('incomplete');
           children = page['files'] as List;
           cursor = page['nextPageToken'] as String?;
         case oneDrive:
@@ -234,23 +269,34 @@ class RestCloud implements CloudFiles {
         default:
           throw const CloudFailure('invalid');
       }
+      if (cursor != null && (cursor.isEmpty || !visited.add(cursor))) {
+        throw const CloudFailure('incomplete');
+      }
       for (final obj in children) {
+        if (obj is! Entry || obj['name'] is! String)
+          throw const CloudFailure('invalid');
         final name = obj['name'] as String;
         if (!_snapshotName.hasMatch(name)) continue;
-        final id = obj['id'] as String;
-        if (id.isEmpty || id.contains('/') || id.contains('..'))
+        final id = _fileId(obj['id']);
+        final size = int.tryParse(obj['size'].toString());
+        final revision = obj['rev'] ?? obj['eTag'];
+        if (size == null ||
+            size < 0 ||
+            revision != null && revision is! String) {
           throw const CloudFailure('invalid');
-        files.add(
-          RemoteFile(
-            name,
-            id,
-            int.parse(obj['size'].toString()),
-            obj['rev'] ?? obj['eTag'],
-          ),
-        );
+        }
+        if (files.length >= 128) throw const CloudFailure('size');
+        files.add(RemoteFile(name, id, size, revision));
       }
     } while (cursor != null);
     return files;
+  }
+
+  String _fileId(Object? id) {
+    if (id is! String || id.isEmpty || id.contains('/') || id.contains('..')) {
+      throw const CloudFailure('invalid');
+    }
+    return id;
   }
 
   @override
@@ -271,6 +317,7 @@ class RestCloud implements CloudFiles {
       oneDrive => _call(
         'GET',
         Uri.https(_graph, '/v1.0/me/drive/items/$id/content'),
+        download: true,
       ),
       _ => throw const CloudFailure('invalid'),
     };
@@ -280,6 +327,12 @@ class RestCloud implements CloudFiles {
   @override
   Future<void> write(String name, Uint8List bytes, RemoteFile? previous) async {
     if (!_snapshotName.hasMatch(name)) throw const CloudFailure('invalid');
+    if (previous != null &&
+        (previous.name != name ||
+            provider != drive &&
+                (previous.revision == null || previous.revision!.isEmpty))) {
+      throw const CloudFailure('conflict');
+    }
     switch (provider) {
       case dropbox:
         final mode = previous == null
@@ -376,6 +429,7 @@ Entry _megaNative(Entry args) {
   final input = jsonEncode(args).toNativeUtf8();
   try {
     final output = call(input);
+    if (output == nullptr) throw const CloudFailure('invalid');
     try {
       final result = jsonDecode(output.toDartString()) as Entry;
       if (result['Error'] != '') throw CloudFailure(result['Error']);
@@ -398,6 +452,7 @@ class MegaCloud implements CloudFiles {
   Future<List<RemoteFile>> list() async {
     try {
       final response = await invoke({'Op': 'list', ...credentials});
+      if (response['Files'] is! List) throw const CloudFailure('invalid');
       return [
         for (final item in response['Files'])
           RemoteFile(item['Name'], item['ID'], item['Size']),
@@ -410,7 +465,13 @@ class MegaCloud implements CloudFiles {
   @override
   Future<Uint8List> read(RemoteFile file) async {
     final r = await invoke({'Op': 'read', 'ID': file.id});
-    return base64Decode(r['Data']);
+    final data = r['Data'];
+    if (data is! String) throw const CloudFailure('invalid');
+    try {
+      return base64Decode(data);
+    } on FormatException {
+      throw const CloudFailure('invalid');
+    }
   }
 
   @override

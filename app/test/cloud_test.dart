@@ -48,6 +48,103 @@ void main() {
     'past': [],
   };
   final data = encodeDocument([book, note]);
+  test('Non-JSON service errors do not leak content or suggest changing credentials', () async {
+    for (final (status, code) in [(429, 'rate'), (502, 'network')]) {
+      final client = OAuth(
+        dropbox,
+        'test',
+        send: (m, u, h, b) async =>
+            WebResult(status, utf8.encode('<html>Service unavailable</html>')),
+      );
+      await expectLater(
+        client.refresh('placeholder'),
+        throwsA(isA<CloudFailure>().having((e) => e.code, 'code', code)),
+      );
+    }
+  });
+
+  test('MEGA clears temporary login data on a failed listing', () async {
+    final fields = <String, dynamic>{
+      'Email': 'user@example.test',
+      'Password': 'test',
+    };
+    final service = MegaCloud(fields, invoke: (args) async => {});
+    await expectLater(service.list(), throwsA(isA<CloudFailure>()));
+    expect(fields, isEmpty);
+  });
+
+  test('OneDrive never updates an existing item without its version', () async {
+    final service = RestCloud(
+      oneDrive,
+      'test',
+      send: (m, u, h, b) async => fail('unguarded upload'),
+    );
+    await expectLater(
+      service.write(name, data, RemoteFile(name, 'id', data.length)),
+      throwsA(isA<CloudFailure>().having((e) => e.code, 'code', 'conflict')),
+    );
+  });
+  final changed = [
+    book,
+    {
+      ...note,
+      'title': 'Outra cena',
+      'rev': 'c',
+      'past': ['b'],
+    },
+  ];
+
+  test('Read all devices but skip byte-identical uploads', () async {
+    final files = InMemoryCloud();
+    await exchangeCloud(files, [book, note], id);
+    await exchangeCloud(files, [book, note], id);
+    expect(files.writes, 1);
+    await exchangeCloud(files, changed, 'b' * 32);
+    final merged = await exchangeCloud(files, [book, note], id);
+    expect(merged.last['title'], 'Outra cena');
+    expect(files.writes, 3);
+    await exchangeCloud(files, merged, id);
+    expect(files.writes, 3);
+  });
+
+  test(
+    'Incomplete pages, repeated cursors and malformed files stop before upload',
+    () async {
+      for (final page in [
+        {'files': [], 'incompleteSearch': true},
+        {'files': [], 'nextPageToken': 'repeat'},
+        {
+          'files': [
+            {'name': name, 'id': 'a', 'size': 'unknown'},
+          ],
+        },
+        {
+          'files': [
+            {'name': name, 'id': 'a', 'size': '8'},
+            {'name': name, 'id': 'a', 'size': '8'},
+          ],
+        },
+      ]) {
+        var calls = 0;
+        final service = RestCloud(
+          drive,
+          'test',
+          send: (method, uri, h, b) async {
+            expect(method, 'GET');
+            expect(uri.path, '/drive/v3/files');
+            expect(uri.queryParameters['fields'], contains('incompleteSearch'));
+            calls++;
+            return jsonResult(page);
+          },
+        );
+        await expectLater(
+          exchangeCloud(service, [book, note], id),
+          throwsA(isA<CloudFailure>()),
+        );
+        expect(calls, lessThanOrEqualTo(2));
+      }
+    },
+  );
   test(
     'Two devices reuse snapshots and preserve edits, archives and deletions',
     () async {
@@ -128,7 +225,10 @@ void main() {
           return jsonResult({});
         },
       );
-      expect((await exchangeCloud(remote, [], id)).last['body'], note['body']);
+      expect(
+        (await exchangeCloud(remote, changed, id)).last['body'],
+        note['body'],
+      );
       expect(requests, 4);
     },
   );
@@ -175,7 +275,10 @@ void main() {
         },
       );
       await exchangeCloud(remote, [book, note], id);
-      expect((await exchangeCloud(remote, [], id)).last['body'], note['body']);
+      expect(
+        (await exchangeCloud(remote, changed, id)).last['title'],
+        'Outra cena',
+      );
     },
   );
 
@@ -216,7 +319,7 @@ void main() {
         },
       );
       await expectLater(
-        exchangeCloud(remote, [], id),
+        exchangeCloud(remote, changed, id),
         throwsA(isA<CloudFailure>().having((e) => e.code, 'code', 'conflict')),
       );
       expect(writes, 1);
@@ -273,7 +376,7 @@ void main() {
         return {};
       },
     );
-    await exchangeCloud(remote, [], id);
+    await exchangeCloud(remote, changed, id);
     expect(fields, isEmpty);
     expect(calls, ['list', 'read', 'write']);
   });

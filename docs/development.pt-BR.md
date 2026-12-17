@@ -2,7 +2,7 @@
 
 [Guia do Fólio](guide.pt-BR.md) · [Sincronização](sync.pt-BR.md) · [English](development.en.md)
 
-O editor usa Dart e Flutter. A interface e a edição de texto funcionam sem WebView, Python ou servidor local. Para usar o app sem compilar, baixe a [versão 0.0.1](https://github.com/danielescada/folio/releases/tag/0.0.1).
+O editor usa Dart e Flutter. A interface e a edição de texto funcionam sem WebView, Python ou servidor local. Para usar o app sem compilar, baixe a [versão 0.0.2](https://github.com/danielescada/folio/releases/tag/0.0.2).
 
 [Preparação](#preparação) · [Linux e testes nativos](#linux-e-testes-nativos) · [Android](#android) · [Estrutura](#estrutura) · [Revisão offline](#revisão-offline) · [Dados](#dados) · [Licenças](#licenças-e-créditos)
 
@@ -19,7 +19,7 @@ flutter analyze
 flutter test
 ```
 
-A suíte padrão testa a edição, os atalhos, os layouts, a revisão básica, a biblioteca e a sincronização simulada. Ela roda antes da compilação das bibliotecas nativas.
+A suíte padrão cobre edição, atalhos, layouts, revisão básica e armazenamento. Pode rodar antes da compilação nativa. O [teste de integração](../app/test/sync_integration_test.dart) usa três bibliotecas temporárias e combina o protocolo Bluetooth em uma conexão local, uma pasta compartilhada e um serviço de nuvem em memória. Ele verifica conflitos, exclusões e repetições da mesma troca.
 
 ## Linux e testes nativos
 
@@ -31,8 +31,10 @@ lib="$PWD/build/linux/x64/release/bundle/lib"
 flutter test --no-pub \
   --dart-define=FOLIO_UDPIPE_LIB="$lib/libfolio_udpipe.so" \
   --dart-define=FOLIO_MEGA_LIB="$lib/libfolio_mega.so" \
-  test_native
+  test test_native
 ```
+
+O comando acima repete os testes gerais com as bibliotecas compiladas e inclui os testes específicos de UDPipe e MEGA. Para executar apenas os testes nativos, use `test_native` como único diretório no fim do comando.
 
 Para testar a interface sem abrir seus livros, feche o Fólio e inicie uma biblioteca separada em uma pasta temporária. O terminal mostra o caminho para você encontrá-la depois.
 
@@ -54,7 +56,7 @@ O script lê a versão em [pubspec.yaml](../app/pubspec.yaml) e grava `../releas
 
 ## Android
 
-Para a versão 0.0.1, testamos a compilação com JDK 25, Android SDK 36, Build Tools 36.0.0 e NDK 28.2.13676358. O Gradle usa o Google Play Services para a autorização do Drive.
+Para a versão 0.0.2, testamos a compilação com JDK 25, Android SDK 36, Build Tools 36.0.0 e NDK 28.2.13676358. O Gradle usa o Google Play Services para a autorização do Drive.
 
 ```sh
 flutter build apk --release
@@ -104,6 +106,8 @@ O índice Flesch usa uma estimativa própria de frases e sílabas. A contagem po
 ## Dados
 
 - **Biblioteca** — O Linux usa `~/.local/share/folio/` ou `FOLIO_HOME`. O Android usa a pasta privada do app. Os arquivos principais são `library.json` e `settings.json`.
+- **Recuperação no Linux** — O app grava `library.json` antes de atualizar os arquivos gerados em `Markdown/`. O marcador `markdown.pending` indica uma atualização incompleta. Ao abrir ou salvar novamente, o app tenta reconstruir as cópias a partir de `library.json`.
+- **Configurações** — Se `settings.json` tiver JSON inválido, o app pode abrir os textos com as opções padrão. Antes de gravar uma nova preferência, preserva o arquivo inválido em `settings.invalid-<id>.json`. Uma falha de leitura da biblioteca abre uma tela de recuperação e preserva o original.
 - **Exclusão** — O Fólio remove a cópia Markdown gerada no Linux e guarda identificadores e revisões sem título nem corpo. Isso evita que uma sincronização antiga restaure o conteúdo apagado.
 - **Bluetooth** — O Android anuncia o serviço por SDP. O Linux usa BlueZ via D-Bus e sockets L2CAP e RFCOMM. Entre computadores Linux, o canal RFCOMM é 19. Os testes do protocolo FOL1 cobrem leituras parciais, desconexões, conflitos e confirmação após a gravação.
 - **Nuvem** — A compilação aceita os identificadores públicos `--dart-define=DROPBOX_APP_KEY=...` e `--dart-define=ONEDRIVE_CLIENT_ID=...`. No Linux, o Google Drive recebe a resposta de login em uma porta temporária de `127.0.0.1`.
@@ -114,7 +118,8 @@ O índice Flesch usa uma estimativa própria de frases e sílabas. A contagem po
 O código próprio do Fólio usa a [licença MIT](../LICENSE). Os textos pertencem aos respectivos autores.
 
 - [UDPipe 1.4.0](https://github.com/ufal/udpipe/tree/v1.4.0) usa MPL 2.0. Os modelos BNOSAC UD 2.1 de 11 de janeiro de 2018 usam CC BY-SA 4.0. Consulte os [créditos e identificadores dos modelos](../app/assets/udpipe/NOTICE.txt).
-- [Fontes](../app/assets/fonts/), [dicionários](../app/assets/dictionaries/) e [cliente MEGA](../app/assets/cloud/NOTICE.txt) têm licenças próprias.
+- A Adobe fornece [Source Serif 4](https://github.com/adobe-fonts/source-serif) e [Source Sans 3](https://github.com/adobe-fonts/source-sans). As outras fontes vêm do Google Fonts ([Atkinson Hyperlegible Next](https://github.com/google/fonts/tree/main/ofl/atkinsonhyperlegiblenext), [EB Garamond](https://github.com/google/fonts/tree/main/ofl/ebgaramond), [IBM Plex Mono](https://github.com/google/fonts/tree/main/ofl/ibmplexmono) e [Literata](https://github.com/google/fonts/tree/main/ofl/literata)). O app inclui os [arquivos e as licenças SIL OFL 1.1](../app/assets/fonts/).
+- Os [dicionários](../app/assets/dictionaries/) e o [cliente MEGA](../app/assets/cloud/NOTICE.txt) têm licenças próprias.
 - Os ícones dos serviços usam referências visuais de [Dropbox](https://commons.wikimedia.org/wiki/File:Dropbox_Icon.svg), [Google Drive](https://commons.wikimedia.org/wiki/File:Google_Drive_icon_%282020%29.svg), [MEGA](https://commons.wikimedia.org/wiki/File:Mega_logo.svg) e [OneDrive](https://commons.wikimedia.org/wiki/File:Microsoft_Office_OneDrive_%282019%E2%80%932025%29.svg).
 
 [Voltar ao guia](guide.pt-BR.md)

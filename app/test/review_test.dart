@@ -7,9 +7,94 @@ import 'package:writer/review/review.dart';
 
 import 'widget_test.dart' show example;
 
+// Flutter's simulated clock can advance ten minutes while the native model
+// is still starting. Give real isolate messages a chance to arrive and still
+// require the model to succeed when the native suite is requested.
+Future<void> settleReview(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 350));
+  for (
+    var attempt = 0;
+    attempt < 400 &&
+        find.byType(CircularProgressIndicator).evaluate().isNotEmpty;
+    attempt++
+  ) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 10)),
+    );
+    await tester.pump(const Duration(milliseconds: 20));
+  }
+  expect(find.byType(CircularProgressIndicator), findsNothing);
+  await tester.pumpAndSettle();
+  if (const String.fromEnvironment('FOLIO_UDPIPE_LIB').isNotEmpty) {
+    expect(find.byTooltip('Basic review'), findsNothing);
+    expect(find.byTooltip('Revisão básica'), findsNothing);
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final pt = Library(), en = Library()..prefs['lang'] = 'en';
+
+  test(
+    'Typographic apostrophes, accent combinations and typing slips',
+    () async {
+      const combined = 'corac\u0327a\u0303o';
+      final errors = await dictionaryCheck('pt', [
+        'Coracao',
+        'ACUCAR',
+        'portugues',
+        combined,
+        'Não',
+      ]);
+      expect(errors['Coracao'], contains('Coração'));
+      expect(errors['ACUCAR'], contains('AÇÚCAR'));
+      expect(errors['portugues'], contains('português'));
+      expect(errors.keys, isNot(contains(combined)));
+      expect(errors.keys, isNot(contains('Não')));
+      final english = await dictionaryCheck('en', [
+        'I’m',
+        'don’t',
+        'we’re',
+        'Teh',
+        'WROLD',
+      ]);
+      expect(english.keys, unorderedEquals(['Teh', 'WROLD']));
+      expect(english['Teh']!.first, 'The');
+      expect(english['WROLD'], contains('WORLD'));
+      const body = 'Coração. $combined!';
+      final hit = (await analyzeText(body, 1, 0, pt)).single;
+      expect(hit.word, 'coração');
+      expect(hit.ranges.last.textInside(body), combined);
+      expect(hit.ranges.first.textInside(body), 'Coração');
+    },
+  );
+
+  test('Paragraphs and code separate prose and lexical illusions', () async {
+    expect(
+      await analyzeText('Casa.\n\nCasa', 3, Issue.illusion.index, pt),
+      isEmpty,
+    );
+    expect(
+      await analyzeText('Casa\n\nCasa', 3, Issue.illusion.index, pt),
+      isEmpty,
+    );
+    expect(grammar('Livro\n\nlivro', true), isEmpty);
+    expect(
+      grammar('An honest man. An honor. A unicorn. A unique day.', false),
+      isEmpty,
+    );
+    expect(
+      ReadingStats.fromText(
+        '1. A casa\n2. O dia\n3. O mar',
+        true,
+      ).sentenceCount,
+      3,
+    );
+    expect(ReadingStats.fromText('Leia\n*este* livro.', true).sentenceCount, 1);
+    const tail = 'Texto.\n\n```\nExemplo\n```';
+    expect(sentences(proseText(tail)).single.range.textInside(tail), 'Texto.');
+  });
 
   test(
     'Masked Markdown never changes UTF-16 offsets or links across code',
@@ -378,7 +463,7 @@ void main() {
       Future<void> tap(Finder finder) async {
         await tester.ensureVisible(finder);
         await tester.tap(finder);
-        await tester.pumpAndSettle();
+        await settleReview(tester);
       }
 
       await tap(find.textContaining('Flesch'));
@@ -404,9 +489,101 @@ void main() {
         'A new start. It ends.',
       );
       await tester.pump(const Duration(seconds: 1));
-      await tester.pumpAndSettle();
+      await settleReview(tester);
       expect(find.text('No matches.'), findsOneWidget);
       tester.view.resetViewInsets();
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'Potential Issues isolate, cycle, switch and reset on a phone with Markdown hidden',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 740);
+      tester.view.devicePixelRatio = 1;
+      final db = await example();
+      db.prefs['showMarkdown'] = 'no';
+      db.note['body'] =
+          '🌳 **Era uma vez**. De repente! De repente. Muito, talvez.';
+      await tester.pumpWidget(Folio(db));
+      await tester.pumpAndSettle();
+      final field = find.byKey(const ValueKey('body'));
+      final c = tester.widget<TextField>(field).controller! as Manuscript;
+      List<String> highlighted() => c
+          .buildTextSpan(context: tester.element(field), withComposing: true)
+          .children!
+          .whereType<TextSpan>()
+          .where((span) => span.style?.backgroundColor != null)
+          .map((span) => span.text!)
+          .toList();
+      Future<void> tap(Finder f) async {
+        await tester.ensureVisible(f);
+        await tester.tap(f);
+        await tester.pumpAndSettle();
+      }
+
+      await tap(find.byTooltip('Possíveis problemas'));
+      expect(highlighted(), ['Era uma vez', 'De repente', 'De repente']);
+      await tap(find.text('de repente × 2'));
+      expect(highlighted(), ['De repente', 'De repente']);
+      expect(c.selection.start, c.text.indexOf('De repente'));
+      await tap(find.text('de repente × 2'));
+      expect(c.selection.start, c.text.lastIndexOf('De repente'));
+      await tester.drag(find.text('de repente × 2'), const Offset(-125, 0));
+      await tester.pumpAndSettle();
+      await tap(find.text('era uma vez'));
+      expect(highlighted(), ['Era uma vez']);
+      await tap(find.byTooltip('Mostrar todas'));
+      expect(highlighted(), hasLength(3));
+      await tap(find.text('era uma vez'));
+      await tap(find.text('Clichês'));
+      await tap(find.text('Palavras de preenchimento'));
+      expect(find.byTooltip('Mostrar todas'), findsNothing);
+      expect(highlighted(), ['Muito', 'talvez']);
+      await tap(find.text('muito'));
+      expect(highlighted(), ['Muito']);
+      await tester.enterText(field, 'Talvez seja verdade.');
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Mostrar todas'), findsNothing);
+      expect(highlighted(), ['Talvez']);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'SVO starts-only preference works across tool changes and narrow layouts',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 740);
+      tester.view.devicePixelRatio = 1;
+      final db = await example();
+      db.prefs['lang'] = 'en';
+      db.note['body'] = 'She reads books. Yesterday, she reads books.';
+      await tester.pumpWidget(Folio(db));
+      await tester.pumpAndSettle();
+      Future<void> tap(Finder f) async {
+        await tester.ensureVisible(f);
+        await tester.tap(f);
+        await settleReview(tester);
+      }
+
+      await tap(find.byTooltip('Potential Issues'));
+      await tap(find.text('Clichés'));
+      await tap(find.text('SVO'));
+      await tap(find.text('She · reads · books × 2'));
+      expect(find.byTooltip('Show all'), findsOneWidget);
+      await tap(find.byTooltip('Sentence openings only'));
+      expect(db.prefs['svoStartOnly'], 'yes');
+      expect(find.byTooltip('Show all'), findsNothing);
+      expect(find.text('She · reads · books'), findsOneWidget);
+      await tap(find.byTooltip('Repetitions'));
+      await tap(find.byTooltip('Potential Issues'));
+      expect(find.text('She · reads · books'), findsOneWidget);
+      tester.view.physicalSize = const Size(1330, 800);
+      await tester.pumpAndSettle();
+      await tap(find.text('Sentence openings only'));
+      expect(db.prefs['svoStartOnly'], 'no');
+      expect(find.text('She · reads · books × 2'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     },
   );

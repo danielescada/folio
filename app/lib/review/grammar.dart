@@ -76,8 +76,11 @@ final _enSubjects = {
   'these': 2,
   'those': 2,
 };
-final _space = RegExp(r'^\s+$');
-final _extraSpace = RegExp(r'([\p{L}\p{M}]+)[ \t]+([,;:!?])', unicode: true);
+final _space = RegExp(r'^(?:[ \t]+|[ \t]*\r?\n[ \t]*)$');
+final _extraSpace = RegExp(
+  r'(?<![\p{L}\p{M}])([\p{L}\p{M}]+)[ \t]+([,;:!?])',
+  unicode: true,
+);
 
 String _caseLike(String source, String replacement) {
   if (source.toUpperCase() == source && source.length > 1)
@@ -306,8 +309,10 @@ List<Finding> grammar(String text, bool pt, {UdDocument? syntax}) {
         }
         if ((w == 'a' || w == 'an') && !b.raw.startsWith(RegExp('[A-Z]'))) {
           final vowel =
-              RegExp(r'^(?:[aeiou]|hour|honest|heir)').hasMatch(next) &&
-              !RegExp(r'^(?:uni[vtf]|use|usual|one|eu)').hasMatch(next);
+              RegExp(r'^(?:[aeiou]|hour|honest|honou?r|heir)').hasMatch(next) &&
+              !RegExp(
+                r'^(?:uni[vtfcql]|us[eu]|user|one\b|once\b|eu|ufo|ukulele)',
+              ).hasMatch(next);
           if (vowel != (w == 'an'))
             suggest(
               a.range,

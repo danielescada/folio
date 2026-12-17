@@ -37,12 +37,18 @@ type reply struct {
 	Data  []byte
 }
 
+func clearSession() {
+	current = nil
+	parent = nil
+	nodes = nil
+}
+
 func failure(err error) reply {
 	if errors.Is(err, mega.EMFAREQUIRED) {
 		return reply{Error: "mfa"}
 	}
 	if errors.Is(err, mega.ESID) || errors.Is(err, mega.EACCESS) || errors.Is(err, mega.ENOENT) {
-		current = nil
+		clearSession()
 		return reply{Error: "auth"}
 	}
 	return reply{Error: "network"}
@@ -51,9 +57,7 @@ func failure(err error) reply {
 func run(q command) reply {
 	switch q.Op {
 	case "forget":
-		current = nil
-		parent = nil
-		nodes = nil
+		clearSession()
 		return reply{}
 	case "list":
 		m := mega.New().SetLogger(nil)
@@ -63,7 +67,7 @@ func run(q command) reply {
 		m.SetClient(&http.Client{Timeout: 35 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }})
 		var err error
 		if q.Email != "" && q.Password != "" {
-			current = nil
+			clearSession()
 			err = m.MultiFactorLogin(strings.ToLower(q.Email), q.Password, q.OTP)
 		} else if current != nil {
 			err = m.LoginWithKeys(current.GetSessionID(), current.GetMasterKey())
@@ -104,6 +108,9 @@ func run(q command) reply {
 		for _, n := range files {
 			if n.GetType() != mega.FILE || !snapshot.MatchString(n.GetName()) {
 				continue
+			}
+			if len(result.Files) >= 128 || n.GetSize() > limit || n.GetSize() < 0 {
+				return reply{Error: "size"}
 			}
 			nodes[n.GetHash()] = n
 			result.Files = append(result.Files, item{n.GetName(), n.GetHash(), n.GetSize()})
@@ -183,6 +190,7 @@ func folio_mega_call(raw *C.char) (out *C.char) {
 	defer mu.Unlock()
 	defer func() {
 		if recover() != nil {
+			clearSession()
 			out = C.CString("{\"Error\":\"invalid\"}")
 		}
 	}()

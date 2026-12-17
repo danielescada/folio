@@ -12,11 +12,13 @@ Abra **Sincronizar** na barra lateral. Escolha o método conforme os aparelhos e
 
 > **Cada troca inclui a biblioteca inteira**, com livros, itens arquivados e exclusões. Use aparelhos de confiança e pastas privadas. O Fólio não acrescenta criptografia aos arquivos `.folio`.
 
-Antes da primeira troca, atualize os dois aparelhos e exporte uma cópia dos textos importantes. A versão 0.0.1 tem testes automatizados com conexões e contas simuladas. O Bluetooth entre aparelhos físicos e as contas reais de nuvem ainda precisam de validação.
+Antes da primeira troca, atualize os dois aparelhos e exporte uma cópia dos textos importantes. A versão 0.0.2 tem testes automatizados com conexões e contas simuladas. O Bluetooth entre aparelhos físicos e as contas reais de nuvem ainda precisam de validação.
 
 ## Bluetooth
 
 Instale o Fólio nos dois aparelhos. Ative o Bluetooth clássico e faça o pareamento nos ajustes do sistema. O Linux precisa do serviço BlueZ ativo. Você pode desligar o Wi-Fi e os dados móveis.
+
+Depois de tocar em **Receber**, você pode usar **Cancelar** enquanto aguarda o outro aparelho. Assim que a conexão começar, aguarde a confirmação nos dois aparelhos.
 
 ### Entre Android e Linux
 
@@ -46,9 +48,11 @@ Abra **Sincronizar**, escolha o serviço e selecione **Sincronizar diretamente**
 
 Para reunir alterações dos dois lados, sincronize no primeiro aparelho, depois no segundo e, por fim, no primeiro de novo.
 
+O Fólio confere as cópias da conta antes de enviar as alterações. Se a cópia deste aparelho já for idêntica ao resultado, ele evita reenviar o mesmo arquivo. A consulta e a leitura dos arquivos ainda usam dados.
+
 ### Como conectar pela primeira vez
 
-O MEGA usa sua conta. Para os outros três serviços, a versão 0.0.1 exige que você cadastre um aplicativo no provedor. Escolha apenas as instruções do serviço que vai usar.
+O MEGA usa sua conta. Para os outros três serviços, a versão 0.0.2 exige que você cadastre um aplicativo no provedor. Escolha apenas as instruções do serviço que vai usar.
 
 #### MEGA
 
@@ -74,7 +78,7 @@ Use um único projeto no [Google Cloud](https://console.cloud.google.com/). Habi
 - **Linux** — Crie uma credencial OAuth de [aplicativo para computador](https://developers.google.com/identity/protocols/oauth2/native-app). Informe **Client ID** e **Client secret** no Fólio. Conclua a autorização no navegador.
 - **Android** — Crie uma credencial OAuth para Android com o pacote `org.folio.writer` e o SHA-1 do certificado. A [autorização no Android](https://developer.android.com/identity/authorization) usa o Google Play Services.
 
-O [APK 0.0.1](https://github.com/danielescada/folio/releases/tag/0.0.1) usa o SHA-1 `E2:F0:A6:96:3F:36:63:7E:83:7E:D4:BC:E6:B8:33:E7:DE:84:E7:B3`. Se assinar o APK com outra chave, use o SHA-1 dela.
+O [APK 0.0.2](https://github.com/danielescada/folio/releases/tag/0.0.2) usa o SHA-1 `E2:F0:A6:96:3F:36:63:7E:83:7E:D4:BC:E6:B8:33:E7:DE:84:E7:B3`. Se assinar o APK com outra chave, use o SHA-1 dela.
 
 O Google Drive guarda as cópias na [pasta privada do aplicativo](https://developers.google.com/workspace/drive/api/guides/appdata). Essa pasta fica oculta na interface normal do Drive.
 
@@ -84,6 +88,9 @@ O Google Drive guarda as cópias na [pasta privada do aplicativo](https://develo
 | --- | --- |
 | O aparelho não aparece | Confira o pareamento, as permissões do Android e o BlueZ no Linux. Adaptadores que só oferecem Bluetooth Low Energy não funcionam com este modo. |
 | O tempo acabou ou só um aparelho confirmou | Selecione **Receber** novamente, repita a conexão no outro aparelho e confira os dois textos. |
+| O app indicou que salvou apenas neste aparelho | Repita a sincronização para confirmar a outra cópia. Isso pode acontecer se a conexão cair no fim da troca ou se uma edição chegar enquanto ela estiver em curso. |
+| O serviço devolveu uma lista incompleta | Espere alguns instantes e tente novamente. O Fólio interrompe o envio para evitar gravar uma versão incompleta. |
+| Uma cópia da pasta é inválida | Guarde uma cópia da pasta inteira antes de mexer nela. Espere o cliente da nuvem concluir o download dos arquivos `.folio` e tente de novo. |
 | Surgiu uma cópia com `(2)` no título | Os dois aparelhos podem ter editado a mesma nota. Compare as versões, reúna os trechos que quer manter e arquive a cópia extra. |
 | A conexão precisa de nova autorização | Confira a conta e o cadastro do aplicativo. Se o chaveiro estiver indisponível, a autorização pode durar só uma sessão. |
 | Apareceu o limite de tamanho | Cada biblioteca ou cópia aceita até 16 MiB com os metadados. A nuvem direta aceita até 128 cópias e 64 MiB recebidos por operação. Arquivar uma nota mantém o texto na biblioteca. |

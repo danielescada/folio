@@ -5,6 +5,7 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:math';
 import 'dart:typed_data';
+
 import 'package:ffi/ffi.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:writer/library/records.dart';
@@ -107,6 +108,41 @@ Future<List<Entry>> otherPeer(int fd, bool android) async {
 }
 
 void main() {
+  test('Cancel is effective only until a peer has connected', () async {
+    var connected = 0;
+    final pending = PeerWait(() => connected++);
+    pending.cancel();
+    pending.cancel();
+    await pending.cancelled;
+    expect(pending.connected, throwsA(isA<SyncCancelled>()));
+    expect(connected, 0);
+    final active = PeerWait(() => connected++);
+    active.connected();
+    active.cancel();
+    expect(active.waiting, isFalse);
+    expect(active.check, returnsNormally);
+    expect(connected, 1);
+  });
+  test(
+    'A peer cannot replace text using the same revision or move a note',
+    () async {
+      for (final item in [
+        {...tablet, 'body': 'Unrelated data'},
+        {...tablet, 'book': 'root'},
+      ]) {
+        final outgoing = BufferLink([]);
+        await sendLibrary(outgoing, [book, item]);
+        final response = BufferLink(outgoing.sent);
+        await expectLater(
+          androidExchange(response, [
+            book,
+            tablet,
+          ], (_) async => fail('commit')),
+          throwsFormatException,
+        );
+      }
+    },
+  );
   test('Legacy FOL1 bytes, fragmented reads and Unicode', () async {
     const previous =
         '[{"id": "b", "book": "root", "rev": "r", "past": [], "title": "Histórias", "body": ""}]';

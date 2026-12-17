@@ -26,7 +26,10 @@ public final class MainActivity extends FlutterActivity {
     private byte[] exportBytes;
     private int importLimit;
     private volatile BluetoothSocket socket;
+    private volatile BluetoothServerSocket listener;
+    private volatile boolean stopWaiting;
     private final Runnable timeout = this::disconnect;
+    private static final class DocumentTooLarge extends IOException {}
 
     @Override public void configureFlutterEngine(FlutterEngine engine) {
         super.configureFlutterEngine(engine);
@@ -35,6 +38,14 @@ public final class MainActivity extends FlutterActivity {
     }
 
     private void handle(MethodCall call, Result reply) {
+        // accept() occupies the worker. Closing its server socket on this
+        // thread releases it immediately without touching an active transfer.
+        if(call.method.equals("cancelAccept")){
+            cancelAccept();
+            reply.success(null);
+            return;
+        }
+        if(call.method.equals("accept"))stopWaiting=false;
         if(call.method.equals("browser")){cloud.browser((String)call.arguments,reply);return;}
         if(call.method.equals("googleDrive")){cloud.authorize(reply);return;}
         if(call.method.equals("cloudSecret")){
@@ -71,6 +82,10 @@ public final class MainActivity extends FlutterActivity {
             try{
                 Object value=task.call();
                 main.post(()->result.success(value));
+            }catch(DocumentTooLarge e){
+                main.post(()->result.error("size","16 MiB",null));
+            }catch(java.net.SocketTimeoutException e){
+                main.post(()->result.error("timeout","Bluetooth timeout",null));
             }catch(Exception e){
                 main.post(()->result.error("platform",e.toString(),null));
             }
@@ -82,7 +97,9 @@ public final class MainActivity extends FlutterActivity {
         if(code==3 && awaiting!=null){
             Result reply=awaiting;
             awaiting=null;
-            submit(reply,this::paired);
+            if(grants.length==0 || grants[0]!=PackageManager.PERMISSION_GRANTED){
+                reply.error("permission","Nearby devices",null);
+            }else submit(reply,this::paired);
         }
     }
 
@@ -100,6 +117,7 @@ public final class MainActivity extends FlutterActivity {
         submit(reply,()->{
             if(request==2){
                 try(OutputStream out=getContentResolver().openOutputStream(uri,"wt")){
+                    if(out==null)throw new IOException("Cannot open output");
                     out.write(content);
                 }
                 return true;
@@ -111,10 +129,11 @@ public final class MainActivity extends FlutterActivity {
             }
             ByteArrayOutputStream buffer=new ByteArrayOutputStream();
             try(InputStream in=getContentResolver().openInputStream(uri)){
+                if(in==null)throw new IOException("Cannot open document");
                 byte[] bytes=new byte[8192];
                 int n;
                 while((n=in.read(bytes))!=-1){
-                    if(buffer.size()+n>limit)throw new IOException("16 MiB");
+                    if(buffer.size()+n>limit)throw new DocumentTooLarge();
                     buffer.write(bytes,0,n);
                 }
             }
@@ -145,11 +164,11 @@ public final class MainActivity extends FlutterActivity {
                 int length=(int)call.arguments;
                 if(length<=0||length>65536)throw new IOException("Buffer size");
                 byte[] bytes=new byte[length];
-                int count=socket.getInputStream().read(bytes);
+                int count=activeSocket().getInputStream().read(bytes);
                 if(count<0)throw new EOFException();
                 return count==length?bytes:Arrays.copyOf(bytes,count);
             case "write":
-                OutputStream out=socket.getOutputStream();
+                OutputStream out=activeSocket().getOutputStream();
                 out.write((byte[])call.arguments);
                 out.flush();
                 return null;
@@ -161,7 +180,8 @@ public final class MainActivity extends FlutterActivity {
     private BluetoothAdapter adapter() throws IOException {
         if(Build.VERSION.SDK_INT>=31 && checkSelfPermission(CONNECT)!=PackageManager.PERMISSION_GRANTED)
             throw new IOException("Autorize dispositivos próximos / Allow Nearby devices");
-        BluetoothAdapter bt=getSystemService(BluetoothManager.class).getAdapter();
+        BluetoothManager manager=getSystemService(BluetoothManager.class);
+        BluetoothAdapter bt=manager==null?null:manager.getAdapter();
         if(bt==null||!bt.isEnabled())throw new IOException("Ative o Bluetooth / Enable Bluetooth");
         return bt;
     }
@@ -169,7 +189,8 @@ public final class MainActivity extends FlutterActivity {
     private Map<String,String> paired() throws IOException {
         Map<String,String> result=new HashMap<>();
         for(BluetoothDevice device:adapter().getBondedDevices()){
-            result.put(device.getAddress(),String.valueOf(device.getName()));
+            String name=device.getName();
+            result.put(device.getAddress(),name==null?"Bluetooth":name);
         }
         return result;
     }
@@ -180,14 +201,34 @@ public final class MainActivity extends FlutterActivity {
         BluetoothDevice device=bt.getRemoteDevice(address);
         if(!bt.getBondedDevices().contains(device))throw new IOException("Pairing");
         try(BluetoothServerSocket server=bt.listenUsingRfcommWithServiceRecord("Folio",UUID.fromString(uuid))){
+            listener=server;
+            if(stopWaiting || isDestroyed())throw new IOException("Cancelled");
             BluetoothSocket peer=server.accept(60000);
-            if(!device.equals(peer.getRemoteDevice())||isDestroyed()){
+            if(stopWaiting || !device.equals(peer.getRemoteDevice())||isDestroyed()){
                 peer.close();
                 throw new IOException("Bluetooth device");
             }
             socket=peer;
             main.postDelayed(timeout,90000);
+        }finally{
+            listener=null;
         }
+    }
+
+    private void cancelAccept(){
+        stopWaiting=true;
+        BluetoothServerSocket server=listener;
+        if(server!=null)try{server.close();}catch(IOException ignored){}
+    }
+
+    // Only time out a stalled transfer. Large libraries may take more than
+    // 90 seconds over RFCOMM even when both peers keep making progress.
+    private BluetoothSocket activeSocket() throws IOException {
+        BluetoothSocket peer=socket;
+        if(peer==null)throw new java.net.SocketTimeoutException();
+        main.removeCallbacks(timeout);
+        main.postDelayed(timeout,90000);
+        return peer;
     }
 
     private void disconnect(){
@@ -198,6 +239,7 @@ public final class MainActivity extends FlutterActivity {
     }
 
     @Override protected void onDestroy(){
+        cancelAccept();
         disconnect();
         worker.shutdown();
         super.onDestroy();

@@ -8,6 +8,7 @@ import 'dart:typed_data';
 
 import 'package:dbus/dbus.dart';
 import 'package:ffi/ffi.dart';
+
 import '../library/records.dart';
 import 'wire.dart';
 
@@ -39,43 +40,52 @@ Future<Map<String, String>> linuxPaired() async {
 
 Future<List<Entry>> linuxSync(List<Entry> local, Entry args) async {
   final String address = args['address'];
+  final wait = args['wait'] as PeerWait?;
+  wait?.check();
   if (!(await linuxPaired()).containsKey(address))
     throw StateError('Bluetooth: pairing');
-  return Isolate.run(
-    () => _transfer(
-      local,
-      address,
-      args['listen'] == true,
-      args['android'] == true,
-    ),
-  );
+  wait?.check();
+  final android = args['android'] == true;
+  if (args['listen'] != true)
+    return Isolate.run(() => _transfer(local, address, android));
+
+  final server = LinuxLink.bluetooth();
+  LinuxLink? peer;
+  try {
+    server.secure(3);
+    peer = await server.acceptPeer(addressBytes(address), 19, wait);
+    wait?.connected();
+    return await _respond(peer, local);
+  } finally {
+    await peer?.close();
+    await server.close();
+  }
 }
+
+// File descriptors belong to the process. The caller closes the accepted
+// socket after the worker finishes, including isolate startup failures.
+Future<List<Entry>> _respond(LinuxLink peer, List<Entry> local) => Isolate.run(
+  () => desktopExchange(peer, local, listen: true, android: false),
+);
 
 Future<List<Entry>> _transfer(
   List<Entry> local,
   String address,
-  bool listen,
   bool android,
 ) async {
   final mac = addressBytes(address);
   final channel = android ? _discover(mac) : 19;
   final endpoint = LinuxLink.bluetooth();
-  LinuxLink? accepted;
   try {
     endpoint.secure(android ? 2 : 3);
-    if (listen) {
-      accepted = endpoint.acceptPeer(mac, channel);
-    } else {
-      endpoint.connect(mac, channel);
-    }
+    endpoint.connect(mac, channel);
     return await desktopExchange(
-      accepted ?? endpoint,
+      endpoint,
       local,
-      listen: listen,
+      listen: false,
       android: android,
     );
   } finally {
-    await accepted?.close();
     await endpoint.close();
   }
 }
@@ -261,22 +271,38 @@ class LinuxLink implements Link {
     if (error.value != 0) _failure('connect', error.value);
   });
 
-  LinuxLink acceptPeer(Uint8List mac, int channel) => using((arena) {
-    final bytes = socketAddress(Uint8List(6), channel);
-    final info = arena<Uint8>(bytes.length);
-    info.asTypedList(bytes.length).setAll(0, bytes);
-    _checked(_bind(_fd, info, bytes.length), 'bind');
-    _checked(_listen(_fd, 1), 'listen');
-    final length = arena<Uint32>()..value = bytes.length;
-    final fd = _ready(_in, 'accept', () => _accept(_fd, info, length, _flags));
-    if (length.value < 9 ||
-        mac.length != 6 ||
-        !Iterable<int>.generate(6).every((i) => mac[i] == info[2 + i])) {
-      _close(fd);
-      throw const SocketException('Bluetooth: unexpected device');
-    }
-    return LinuxLink(fd);
-  });
+  Future<LinuxLink> acceptPeer(Uint8List mac, int channel, PeerWait? wait) =>
+      using((arena) async {
+        final bytes = socketAddress(Uint8List(6), channel);
+        final info = arena<Uint8>(bytes.length);
+        info.asTypedList(bytes.length).setAll(0, bytes);
+        _checked(_bind(_fd, info, bytes.length), 'bind');
+        _checked(_listen(_fd, 1), 'listen');
+        final length = arena<Uint32>()..value = bytes.length;
+        // The listener is nonblocking. Yield between attempts so Cancel can be
+        // handled without killing an isolate or abandoning a native descriptor.
+        final clock = Stopwatch()..start();
+        int fd;
+        while (true) {
+          wait?.check();
+          if (clock.elapsed.inSeconds >= timeout)
+            throw TimeoutException('Bluetooth: accept');
+          length.value = bytes.length;
+          fd = _accept(_fd, info, length, _flags);
+          if (fd >= 0) break;
+          final error = _errno().value;
+          if (error != _again && error != _interrupted)
+            _failure('accept', error);
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        }
+        if (length.value < 9 ||
+            mac.length != 6 ||
+            !Iterable<int>.generate(6).every((i) => mac[i] == info[2 + i])) {
+          _close(fd);
+          throw const SocketException('Bluetooth: unexpected device');
+        }
+        return LinuxLink(fd);
+      });
 
   Uint8List _read(int maximum) => using((arena) {
     final data = arena<Uint8>(maximum);

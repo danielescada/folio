@@ -3,6 +3,16 @@ part of '../main.dart';
 typedef Option = (String, IconData, String);
 
 extension DeskDialogs on _DeskState {
+  // Keep the same form subtree as the software keyboard opens and closes.
+  // Replacing a scroll view here would also replace the active text field.
+  bool _shortDialog(BuildContext ctx) {
+    final media = MediaQuery.of(ctx);
+    return media.size.height -
+            media.viewInsets.vertical -
+            media.padding.vertical <
+        280;
+  }
+
   Future<String?> menu(
     String heading,
     List<Option> choices, {
@@ -12,89 +22,71 @@ extension DeskDialogs on _DeskState {
     if (!mounted) return null;
     return showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: p.paper,
-        surfaceTintColor: Colors.transparent,
-        insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-        title: Row(
+      builder: (ctx) => panel(
+        ctx,
+        heading,
+        p,
+        Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Expanded(
-              child: Text(
-                heading,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontFamily: 'SourceSerif',
-                  fontWeight: FontWeight.bold,
-                  fontSize: 24,
-                  color: p.ink,
+            if (description != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                child: Text(
+                  description,
+                  style: TextStyle(fontSize: 14, height: 1.5, color: p.soft),
                 ),
               ),
-            ),
-            IconButton(
-              icon: const Icon(Icons.close),
-              onPressed: () => Navigator.pop(ctx),
-            ),
+            for (final (id, icon, label) in choices)
+              ListTile(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                selected: id == selected,
+                selectedTileColor: p.active,
+                leading: icon == Icons.cloud_outlined
+                    ? CloudIcon(id)
+                    : Icon(id == selected ? Icons.check : icon, size: 20),
+                title: Text(label, style: const TextStyle(fontSize: 15)),
+                onTap: () => Navigator.pop(ctx, id),
+              ),
           ],
-        ),
-        contentPadding: const EdgeInsets.fromLTRB(14, 10, 14, 18),
-        content: SizedBox(
-          width: 375,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (description != null)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                    child: Text(
-                      description,
-                      style: TextStyle(
-                        fontSize: 14,
-                        height: 1.5,
-                        color: p.soft,
-                      ),
-                    ),
-                  ),
-                for (final (id, icon, label) in choices)
-                  ListTile(
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(9),
-                    ),
-                    selected: id == selected,
-                    selectedTileColor: p.active,
-                    leading: icon == Icons.cloud_outlined
-                        ? CloudIcon(id)
-                        : Icon(id == selected ? Icons.check : icon, size: 20),
-                    title: Text(label, style: const TextStyle(fontSize: 15)),
-                    onTap: () => Navigator.pop(ctx, id),
-                  ),
-              ],
-            ),
-          ),
         ),
       ),
     );
   }
 
   Future<String?> ask(String heading, [String initial = '']) async {
+    final form = GlobalKey<FormState>();
     var result = initial;
     return showDialog<String>(
       context: context,
       builder: (ctx) {
         void submit() {
-          if (result.trim().isNotEmpty) Navigator.pop(ctx, result.trim());
+          if (form.currentState!.validate()) Navigator.pop(ctx, result.trim());
         }
 
+        final short = _shortDialog(ctx);
         return AlertDialog(
           scrollable: true,
+          insetPadding: short ? const EdgeInsets.all(4) : null,
+          actionsPadding: short
+              ? const EdgeInsets.symmetric(horizontal: 8)
+              : null,
           backgroundColor: p.paper,
           title: Text(heading),
-          content: TextFormField(
-            autofocus: true,
-            initialValue: initial,
-            onChanged: (s) => result = s,
-            onFieldSubmitted: (_) => submit(),
+          content: Form(
+            key: form,
+            child: TextFormField(
+              autofocus: true,
+              initialValue: initial,
+              autovalidateMode: AutovalidateMode.onUserInteraction,
+              validator: (value) => (value ?? '').trim().isEmpty
+                  ? t('Campo obrigatório', 'Required')
+                  : null,
+              onChanged: (s) => result = s,
+              onFieldSubmitted: (_) => submit(),
+            ),
           ),
           actions: [
             TextButton(
@@ -109,6 +101,25 @@ extension DeskDialogs on _DeskState {
         );
       },
     );
+  }
+
+  Future<void> insertLink() async {
+    if (body.showMarkdown) {
+      format('[', right: '](https://)');
+      return;
+    }
+    final doc = body;
+    final selected = doc.selection.isValid && !doc.selection.isCollapsed;
+    if (selected && doc.active('[')) {
+      format('[');
+      return;
+    }
+    final label = selected ? null : await ask(t('Texto do link', 'Link text'));
+    if (!mounted || doc != body || (!selected && label == null)) return;
+    final address = await ask(t('Endereço do link', 'Link address'));
+    if (!mounted || doc != body || address == null) return;
+    doc.addLink(label, address);
+    bodyFocus.requestFocus();
   }
 
   Future<void> newBook() async {
@@ -128,6 +139,11 @@ extension DeskDialogs on _DeskState {
       ('rename', Icons.edit_outlined, t('Renomear livro', 'Rename book')),
       ('add', Icons.add, t('Nova nota', 'New note')),
       (
+        'import',
+        Icons.file_upload_outlined,
+        t('Importar Markdown', 'Import Markdown'),
+      ),
+      (
         'export',
         Icons.file_download_outlined,
         t('Exportar livro', 'Export book'),
@@ -143,6 +159,8 @@ extension DeskDialogs on _DeskState {
         schedule();
       case 'add':
         newNote(book);
+      case 'import':
+        await importFile(book);
       case 'export':
         await export(book);
       case 'archive':
@@ -175,13 +193,37 @@ extension DeskDialogs on _DeskState {
     }
   }
 
-  Future<void> importFile() async {
+  Future<void> importFile([Entry? target]) async {
+    final bookId = (target ?? db.book)['id'] as String;
     try {
       final file = await db.backend('open', {});
       if (!mounted || file == null) return;
-      open(db.importMarkdown(file['name'] ?? 'Fólio', file['text']));
-    } catch (e) {
-      message(e);
+      open(
+        db.importMarkdown(
+          file['name'] ?? 'Fólio',
+          file['text'],
+          bookId: bookId,
+        ),
+      );
+    } on FormatException catch (e) {
+      message(
+        e.message == '16 MiB'
+            ? t(
+                'A importação ultrapassaria o limite de 16 MiB da biblioteca.',
+                'This import would exceed the 16 MiB library limit.',
+              )
+            : t(
+                'Escolha um arquivo de texto em UTF-8.',
+                'Choose a UTF-8 text file.',
+              ),
+      );
+    } catch (_) {
+      message(
+        t(
+          'Não foi possível abrir o arquivo. Confira o acesso e escolha um texto em UTF-8.',
+          'Could not open the file. Check access and choose a UTF-8 text file.',
+        ),
+      );
     }
   }
 
@@ -190,14 +232,28 @@ extension DeskDialogs on _DeskState {
       final text = row['book'] == 'root'
           ? db.notes(row['id']).map(db.markdown).join('\n\n---\n\n')
           : db.markdown(row);
+      if (text.isEmpty) {
+        message(
+          t(
+            'Este livro não tem notas ativas para exportar.',
+            'This book has no active notes to export.',
+          ),
+        );
+        return;
+      }
       final result = await db.backend('export', {
-        'name': db.title(row).replaceAll('/', '-') + '.md',
+        'name': db.exportName(row),
         'text': text,
       });
       if (result == true)
         message(t('Markdown exportado.', 'Markdown exported.'));
-    } catch (e) {
-      message(e);
+    } catch (_) {
+      message(
+        t(
+          'Falha ao exportar. Verifique o espaço livre ou escolha outra pasta.',
+          'Export failed. Check free space or choose a different folder.',
+        ),
+      );
     }
   }
 
@@ -218,6 +274,64 @@ extension DeskDialogs on _DeskState {
     if (!mounted || pick == null) return;
     prefer('model', pick);
     refresh();
+  }
+
+  Widget fontPicker(Palette palette) {
+    final radius = BorderRadius.circular(10);
+    final border = OutlineInputBorder(
+      borderRadius: radius,
+      borderSide: BorderSide(color: palette.border),
+    );
+    return ButtonTheme(
+      alignedDropdown: true,
+      child: DropdownButtonFormField<String>(
+        initialValue: editorFont,
+        isExpanded: true,
+        dropdownColor: palette.dark
+            ? Color.alphaBlend(
+                palette.ink.withValues(alpha: .09),
+                palette.paper,
+              )
+            : palette.side,
+        borderRadius: radius,
+        iconEnabledColor: palette.soft,
+        decoration: InputDecoration(
+          labelText: t('Fonte do editor', 'Editor Font'),
+          labelStyle: TextStyle(color: palette.soft),
+          border: border,
+          enabledBorder: border,
+          focusedBorder: border.copyWith(
+            borderSide: BorderSide(color: palette.accent),
+          ),
+        ),
+        items: [
+          for (final font in _editorFonts.entries)
+            DropdownMenuItem(
+              value: font.key,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  font.key == 'SourceSerif'
+                      ? font.value + t(' (padrão)', ' (Default)')
+                      : font.value,
+                  style: TextStyle(
+                    fontFamily: font.key,
+                    fontSize: 17,
+                    fontWeight: FontWeight.normal,
+                    color: palette.ink,
+                  ),
+                ),
+              ),
+            ),
+        ],
+        onChanged: (font) {
+          if (font == null || font == editorFont) return;
+          prefer('editorFont', font);
+          refresh();
+        },
+      ),
+    );
   }
 
   Future<void> settings() async {
@@ -324,6 +438,8 @@ extension DeskDialogs on _DeskState {
                     button('pt', Icons.language, 'Português', language: true),
                   ],
                 ),
+                const SizedBox(height: 18),
+                fontPicker(palette),
                 const SizedBox(height: 10),
                 SwitchListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 10),
@@ -387,21 +503,29 @@ extension DeskDialogs on _DeskState {
     Widget content, {
     bool locked = false,
   }) {
+    final short = _shortDialog(ctx);
     return AlertDialog(
       backgroundColor: palette.paper,
       surfaceTintColor: Colors.transparent,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      insetPadding: EdgeInsets.symmetric(
+        horizontal: 16,
+        vertical: short ? 4 : 12,
+      ),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-      titlePadding: const EdgeInsets.fromLTRB(22, 14, 10, 8),
+      titlePadding: short
+          ? const EdgeInsets.only(left: 18, right: 6)
+          : const EdgeInsets.fromLTRB(22, 14, 10, 8),
       title: Row(
         children: [
           Expanded(
             child: Text(
               heading,
+              maxLines: short ? 1 : 2,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontFamily: 'SourceSerif',
                 fontWeight: FontWeight.bold,
-                fontSize: 24,
+                fontSize: short ? 18 : 24,
                 color: palette.ink,
               ),
             ),
@@ -413,7 +537,9 @@ extension DeskDialogs on _DeskState {
           ),
         ],
       ),
-      contentPadding: const EdgeInsets.fromLTRB(18, 6, 18, 20),
+      contentPadding: short
+          ? const EdgeInsets.fromLTRB(18, 0, 18, 4)
+          : const EdgeInsets.fromLTRB(18, 6, 18, 20),
       content: SizedBox(
         width: 375,
         child: SingleChildScrollView(child: content),
@@ -425,13 +551,17 @@ extension DeskDialogs on _DeskState {
     final bindings = [
       ('Ctrl+B', t('Negrito', 'Bold')),
       ('Ctrl+I', t('Itálico', 'Italic')),
+      ('Ctrl+K', 'Link'),
       ('Ctrl+Z', t('Desfazer', 'Undo')),
+      ('Ctrl+Shift+Z', t('Refazer', 'Redo')),
       ('Ctrl+S', t('Salvar', 'Save')),
       ('Ctrl+O', t('Importar', 'Import')),
       ('Ctrl+Shift+S', t('Exportar', 'Export')),
       ('Ctrl+Shift+N', t('Nova nota', 'New note')),
       ('Ctrl+Shift+L', t('Biblioteca', 'Library')),
       ('Ctrl+Shift+F', t('Modo foco', 'Focus mode')),
+      ('Ctrl+,', t('Configurações', 'Settings')),
+      if (Platform.isLinux) ('Ctrl+Q', t('Salvar e sair', 'Save and quit')),
       ('Esc', t('Voltar', 'Back')),
     ];
     await showDialog<void>(
@@ -494,6 +624,10 @@ extension DeskDialogs on _DeskState {
           builder: (ctx) => AlertDialog(
             backgroundColor: p.paper,
             scrollable: true,
+            insetPadding: _shortDialog(ctx) ? const EdgeInsets.all(4) : null,
+            actionsPadding: _shortDialog(ctx)
+                ? const EdgeInsets.symmetric(horizontal: 8)
+                : null,
             title: Text(
               book
                   ? t(
@@ -560,10 +694,11 @@ extension DeskDialogs on _DeskState {
               await db.deleteArchived(row);
               folded.remove(row['id']);
               refresh();
+              checkMirror();
             } catch (e) {
               error =
                   t('Não foi possível excluir. ', 'Could not delete. ') +
-                  e.toString();
+                  storageError(e);
             } finally {
               if (ctx.mounted) update(() => deleting = false);
             }
@@ -734,6 +869,10 @@ extension DeskDialogs on _DeskState {
                 ),
         );
         if (mode == null || !mounted) return;
+        if (mode == 'listen') {
+          peerWait = PeerWait(refresh);
+          fields['wait'] = peerWait;
+        }
         fields.addAll({
           'address': address,
           'listen': mode == 'listen',
@@ -762,10 +901,8 @@ extension DeskDialogs on _DeskState {
       bluetoothBusy = service == 'bt';
       busy = true;
       refresh();
-      autosave?.cancel();
+      if (!await save() || !mounted) return;
       if (direct) {
-        await db.save();
-        if (!mounted) return;
         final client = await connectCloud(service);
         if (!mounted || client == null) return;
         fields['remote'] = client;
@@ -781,25 +918,80 @@ extension DeskDialogs on _DeskState {
       if (!mounted) return;
       if (direct && service == mega) megaSession = true;
       open(db.current);
+      final status = confirmed
+          ? t('Sincronização concluída.', 'Sync complete.')
+          : t(
+              'Salvo neste aparelho. Repita a sincronização para confirmar a outra cópia.',
+              'Saved on this device. Sync again to confirm the other copy.',
+            );
+      final conflicts = db.newConflicts;
       message(
-        confirmed
-            ? t('Sincronização concluída.', 'Sync complete.')
-            : t(
-                'Salvo neste aparelho. Repita a sincronização para confirmar a outra cópia.',
-                'Saved on this device. Sync again to confirm the other copy.',
-              ),
+        conflicts == 0
+            ? status
+            : status +
+                  t(
+                    ' Confira as versões com (2) no título.',
+                    ' Review the versions marked (2) in the title.',
+                  ),
       );
+      checkMirror();
+    } on SyncCancelled {
+      message(t('Espera cancelada.', 'Stopped waiting.'));
     } catch (e) {
-      if (direct && service == mega) megaSession = false;
+      if (direct && service == mega) {
+        // Match the sign-in prompt to the native session, including errors
+        // after a successful login (for example an invalid snapshot).
+        try {
+          await megaCall({'Op': 'forget'});
+          megaSession = false;
+        } catch (_) {
+          // Preserve the option to forget the connection if cleanup failed.
+          megaSession = true;
+        }
+      }
       message(
         direct || e is CloudFailure
             ? cloudError(e)
-            : t('Falha na sincronização. ', 'Sync failed. ') + e.toString(),
+            : service == 'bt'
+            ? bluetoothError(e)
+            : e is FormatException && e.message != '16 MiB'
+            ? t(
+                'Cópia inválida. Confira os arquivos .folio na pasta e sincronize novamente.',
+                'Invalid copy. Check the .folio files in the folder and sync again.',
+              )
+            : t('Falha na sincronização. ', 'Sync failed. ') + storageError(e),
       );
     } finally {
       busy = false;
       bluetoothBusy = false;
+      peerWait = null;
       refresh();
     }
+  }
+
+  String bluetoothError(Object error) {
+    if (error is TimeoutException ||
+        error is PlatformException && error.code == 'timeout') {
+      return t(
+        'O tempo de espera acabou. Toque em Receber e conecte novamente.',
+        'The wait timed out. Select Receive and reconnect.',
+      );
+    }
+    if (error is PlatformException && error.code == 'permission') {
+      return t(
+        'Permita o acesso a dispositivos próximos nos ajustes do Android.',
+        'Allow Nearby devices in Android settings.',
+      );
+    }
+    if (error is FormatException && error.message == '16 MiB') {
+      return t(
+        'A biblioteca ultrapassou 16 MiB.',
+        'The library exceeds 16 MiB.',
+      );
+    }
+    return t(
+      'Não foi possível confirmar a troca. Confira o Bluetooth e o pareamento e sincronize novamente.',
+      'Could not confirm the transfer. Check Bluetooth and pairing, then sync again.',
+    );
   }
 }

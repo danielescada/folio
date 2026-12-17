@@ -8,11 +8,101 @@ import 'package:writer/library/library.dart';
 import 'package:writer/main.dart';
 import 'package:writer/library/storage.dart';
 import 'package:writer/review/review.dart';
+import 'package:writer/sync/wire.dart';
 
 import 'widget_test.dart' show example;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  for (final pt in [true, false]) {
+    testWidgets('Folder errors hide manuscript excerpts (pt $pt)', (t) async {
+      t.view.physicalSize = const Size(1150, 740);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.resetPhysicalSize);
+      addTearDown(t.view.resetDevicePixelRatio);
+      final source = await example();
+      const privateText = 'Private passage #423';
+      final db = Library((op, args) async {
+        if (op == 'load') {
+          return {
+            'version': 'saved',
+            'items': source.items,
+            'preferences': {
+              'note': source.selected,
+              'lang': pt ? 'pt' : 'en',
+              'Dropbox': '/test',
+            },
+          };
+        }
+        if (op == 'folder') {
+          throw const FormatException('Bad JSON', privateText, 0);
+        }
+        fail('Unexpected operation $op');
+      });
+      await db.load();
+      await t.pumpWidget(Folio(db));
+      await t.pumpAndSettle();
+      for (final label in [
+        pt ? 'Sincronizar' : 'Sync',
+        'Dropbox',
+        pt ? 'Usar pasta anterior' : 'Use previous folder',
+      ]) {
+        await t.tap(find.text(label));
+        await t.pumpAndSettle();
+      }
+      expect(find.textContaining(privateText), findsNothing);
+      expect(find.textContaining('Bad JSON'), findsNothing);
+      expect(
+        find.textContaining(pt ? 'Cópia inválida' : 'Invalid copy'),
+        findsOneWidget,
+      );
+      expect(db.version, 'saved');
+      expect(db.note['body'], source.note['body']);
+      await t.pumpWidget(const SizedBox());
+    });
+  }
+
+  testWidgets('Cancelling the Bluetooth wait returns to the same manuscript', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1150, 740);
+    tester.view.devicePixelRatio = 1;
+    final source = await example();
+    final db = Library((op, args) async {
+      if (op == 'load')
+        return {
+          'version': 'saved',
+          'items': source.items,
+          'preferences': {'note': source.selected},
+        };
+      if (op == 'paired') return {'peer': 'Tablet'};
+      if (op == 'bluetooth') {
+        final wait = args['wait'] as PeerWait;
+        await wait.cancelled;
+        wait.check();
+      }
+      fail('Unexpected operation $op');
+    });
+    await db.load();
+    await tester.pumpWidget(Folio(db));
+    await tester.pumpAndSettle();
+    final field = find.byKey(const ValueKey('body'));
+    final controller = tester.widget<TextField>(field).controller;
+    for (final option in ['Sincronizar', 'Bluetooth', 'Tablet · peer']) {
+      await tester.tap(find.text(option));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(find.text('Receber'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Aguardando o computador…'), findsOneWidget);
+    await tester.tap(find.text('Cancelar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Espera cancelada.'), findsOneWidget);
+    expect(tester.widget<TextField>(field).controller, same(controller));
+    expect(db.version, 'saved');
+    await tester.pumpWidget(const SizedBox());
+  });
   test('Read and update existing v0.3 data; folder sync round trip', () async {
     final temp = await Directory.systemTemp.createTemp('folio-test');
     addTearDown(() => temp.delete(recursive: true));

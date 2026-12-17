@@ -1,6 +1,20 @@
 part of '../main.dart';
 
+const _editorFonts = {
+  'SourceSerif': 'Source Serif 4',
+  'AtkinsonHyperlegibleNext': 'Atkinson Hyperlegible Next',
+  'EBGaramond': 'EB Garamond',
+  'IBMPlexMono': 'IBM Plex Mono',
+  'Literata': 'Literata',
+  'SourceSans3': 'Source Sans 3',
+};
+
 extension DeskControls on _DeskState {
+  String get editorFont {
+    final saved = db.prefs['editorFont'];
+    return _editorFonts.containsKey(saved) ? saved : 'SourceSerif';
+  }
+
   Widget control(
     IconData icon,
     String hint,
@@ -11,40 +25,49 @@ extension DeskControls on _DeskState {
     double? size,
   }) {
     final color = active ? p.accent : p.soft;
-    return Tooltip(
-      message: hint,
-      child: Material(
-        color: active ? p.active : Colors.transparent,
-        borderRadius: BorderRadius.circular(6),
-        child: InkWell(
-          onTap: action,
+    return Semantics(
+      button: true,
+      selected: active ? true : null,
+      child: Tooltip(
+        message: hint,
+        child: Material(
+          color: active ? p.active : Colors.transparent,
           borderRadius: BorderRadius.circular(6),
-          child: Container(
-            padding: label
-                ? const EdgeInsets.symmetric(horizontal: 10)
-                : EdgeInsets.zero,
-            height: size ?? buttonSize,
-            width: label ? null : size ?? buttonSize,
-            alignment: Alignment.center,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (glyph != null)
-                  Text(
-                    glyph,
-                    style: TextStyle(
-                      fontWeight: FontWeight.w500,
-                      fontSize: 15,
-                      color: p.ink,
-                    ),
-                  )
-                else
-                  Icon(icon, size: 18, color: color),
-                if (label) ...[
-                  const SizedBox(width: 8),
-                  Text(hint, style: TextStyle(color: color, fontSize: 13)),
+          child: InkWell(
+            onTap: action,
+            borderRadius: BorderRadius.circular(6),
+            child: Container(
+              padding: label
+                  ? const EdgeInsets.symmetric(horizontal: 10)
+                  : EdgeInsets.zero,
+              height: size ?? buttonSize,
+              width: label ? null : size ?? buttonSize,
+              alignment: Alignment.center,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (glyph != null)
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          glyph,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w500,
+                            fontSize: 15,
+                            color: p.ink,
+                          ),
+                        ),
+                      ),
+                    )
+                  else
+                    Icon(icon, size: 18, color: color),
+                  if (label) ...[
+                    const SizedBox(width: 8),
+                    Text(hint, style: TextStyle(color: color, fontSize: 13)),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),
@@ -64,36 +87,41 @@ extension DeskControls on _DeskState {
         : strong
         ? p.ink
         : p.soft;
-    return Material(
-      color: selected ? p.active : Colors.transparent,
-      borderRadius: BorderRadius.circular(6),
-      child: InkWell(
-        onTap: action,
+    return Semantics(
+      selected: selected ? true : null,
+      button: true,
+      child: Material(
+        color: selected ? p.active : Colors.transparent,
         borderRadius: BorderRadius.circular(6),
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: 10,
-            vertical: touch ? 13 : 10,
-          ),
-          child: Row(
-            children: [
-              Icon(icon, size: 17, color: color),
-              const SizedBox(width: 11),
-              Expanded(
-                child: Text(
-                  text,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: color,
-                    fontSize: strong ? 14 : 13,
-                    fontWeight: strong || selected
-                        ? FontWeight.w600
-                        : FontWeight.normal,
+        child: InkWell(
+          onTap: action,
+          borderRadius: BorderRadius.circular(6),
+          child: Container(
+            constraints: BoxConstraints(minHeight: buttonSize),
+            padding: EdgeInsets.symmetric(
+              horizontal: 10,
+              vertical: touch ? 13 : 10,
+            ),
+            child: Row(
+              children: [
+                Icon(icon, size: 17, color: color),
+                const SizedBox(width: 11),
+                Expanded(
+                  child: Text(
+                    text,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: color,
+                      fontSize: strong ? 14 : 13,
+                      fontWeight: strong || selected
+                          ? FontWeight.w600
+                          : FontWeight.normal,
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -102,172 +130,204 @@ extension DeskControls on _DeskState {
 
   Widget library() {
     final newLabel = t('Nova nota', 'New note');
+    final notes = <String, List<Entry>>{};
+    for (final row in db.items) {
+      final parent = row['book'];
+      if (parent != 'root' &&
+          row['archived'] != true &&
+          !folded.contains(parent)) {
+        (notes[parent] ??= []).add(row);
+      }
+    }
+    final header = SizedBox(
+      height: 64,
+      child: Row(
+        children: [
+          const SizedBox(width: 8),
+          CustomPaint(size: const Size.square(29), painter: _Nib(p.accent)),
+          const SizedBox(width: 7),
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  'Fólio',
+                  style: TextStyle(
+                    fontFamily: 'SourceSerif',
+                    color: p.ink,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 29,
+                    letterSpacing: -1,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          control(
+            Icons.view_sidebar_outlined,
+            t('Ocultar biblioteca', 'Hide library'),
+            toggleLibrary,
+          ),
+        ],
+      ),
+    );
+    Widget nested(Widget child) => Container(
+      margin: const EdgeInsets.only(left: 11),
+      padding: const EdgeInsets.only(left: 10),
+      decoration: BoxDecoration(
+        border: Border(left: BorderSide(color: p.border)),
+      ),
+      child: child,
+    );
+    // Keep each note as a separate lazy child. A Column for a whole book
+    // would rebuild every chapter whenever the current manuscript changes.
+    final books = <WidgetBuilder>[
+      (_) => Row(
+        children: [
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              t('MEUS LIVROS', 'MY BOOKS'),
+              style: TextStyle(
+                fontSize: 11,
+                color: p.soft,
+                letterSpacing: 1.6,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          control(Icons.add, t('Novo livro', 'New book'), newBook),
+        ],
+      ),
+      for (final book in db.books) ...[
+        (_) => const SizedBox(height: 8),
+        (_) => Row(
+          children: [
+            Expanded(
+              child: Semantics(
+                button: true,
+                expanded: !folded.contains(book['id']),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(6),
+                  onTap: () {
+                    if (!folded.remove(book['id'])) folded.add(book['id']);
+                    refresh();
+                  },
+                  child: Container(
+                    constraints: BoxConstraints(minHeight: buttonSize),
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    child: Row(
+                      children: [
+                        Icon(
+                          folded.contains(book['id'])
+                              ? Icons.chevron_right
+                              : Icons.expand_more,
+                          size: 17,
+                          color: p.soft,
+                        ),
+                        const SizedBox(width: 6),
+                        Icon(
+                          folded.contains(book['id'])
+                              ? Icons.book_outlined
+                              : Icons.menu_book_outlined,
+                          size: 17,
+                          color: p.ink,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            db.title(book),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w500,
+                              color: p.ink,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            control(
+              Icons.more_horiz,
+              t('Opções do livro', 'Book options'),
+              () => bookMenu(book),
+            ),
+          ],
+        ),
+        if (!folded.contains(book['id'])) ...[
+          (_) => const SizedBox(height: 5),
+          for (final row in notes[book['id']] ?? const <Entry>[])
+            (_) => nested(
+              sideRow(
+                Icons.description_outlined,
+                db.title(row),
+                () => open(row),
+                selected: db.selected == row['id'],
+              ),
+            ),
+          (_) => nested(sideRow(Icons.add, newLabel, () => newNote(book))),
+          (_) => const SizedBox(height: 5),
+        ],
+      ],
+    ];
+    final actions = <Widget>[
+      Divider(color: p.border, height: 1),
+      const SizedBox(height: 8),
+      sideRow(Icons.sync, t('Sincronizar', 'Sync'), syncMenu),
+      sideRow(Icons.archive_outlined, t('Arquivo', 'Archive'), archiveMenu),
+      sideRow(
+        Icons.settings_outlined,
+        t('Configurações', 'Settings'),
+        settings,
+      ),
+      const SizedBox(height: 10),
+    ];
     return Container(
       decoration: BoxDecoration(
         color: p.side,
         border: Border(right: BorderSide(color: p.border)),
       ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 15),
-        child: Column(
-          children: [
-            SizedBox(
-              height: 64,
-              child: Row(
-                children: [
-                  const SizedBox(width: 8),
-                  CustomPaint(
-                    size: const Size.square(29),
-                    painter: _Nib(p.accent),
-                  ),
-                  const SizedBox(width: 7),
-                  Expanded(
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          'Fólio',
-                          style: TextStyle(
-                            fontFamily: 'SourceSerif',
-                            color: p.ink,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 29,
-                            letterSpacing: -1,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  control(
-                    Icons.view_sidebar_outlined,
-                    t('Ocultar biblioteca', 'Hide library'),
-                    toggleLibrary,
-                  ),
-                ],
+      padding: const EdgeInsets.symmetric(horizontal: 15),
+      child: LayoutBuilder(
+        builder: (context, space) {
+          // With a landscape keyboard the pinned controls alone can be
+          // taller than the available area. Keep every action reachable.
+          final scaled = MediaQuery.textScalerOf(context).scale(13);
+          if (space.maxHeight < 250 + 5 * scaled) {
+            final rows = <WidgetBuilder>[
+              (_) => header,
+              ...books,
+              (_) => const SizedBox(height: 12),
+              for (final action in actions) (_) => action,
+            ];
+            return ListView.builder(
+              key: const PageStorageKey('compactLibrary'),
+              padding: EdgeInsets.zero,
+              itemCount: rows.length,
+              itemBuilder: (ctx, index) => rows[index](ctx),
+            );
+          }
+          return Column(
+            children: [
+              header,
+              Expanded(
+                child: ListView.builder(
+                  key: const PageStorageKey('library'),
+                  padding: const EdgeInsets.only(top: 20, bottom: 16),
+                  itemCount: books.length,
+                  itemBuilder: (ctx, index) => books[index](ctx),
+                ),
               ),
-            ),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.only(top: 20, bottom: 16),
-                children: [
-                  Row(
-                    children: [
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          t('MEUS LIVROS', 'MY BOOKS'),
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: p.soft,
-                            letterSpacing: 1.6,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      control(Icons.add, t('Novo livro', 'New book'), newBook),
-                    ],
-                  ),
-                  for (final book in db.books) ...[
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(6),
-                            onTap: () {
-                              if (!folded.remove(book['id']))
-                                folded.add(book['id']);
-                              refresh();
-                            },
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 10),
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    folded.contains(book['id'])
-                                        ? Icons.chevron_right
-                                        : Icons.expand_more,
-                                    size: 17,
-                                    color: p.soft,
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Icon(
-                                    folded.contains(book['id'])
-                                        ? Icons.book_outlined
-                                        : Icons.menu_book_outlined,
-                                    size: 17,
-                                    color: p.ink,
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Text(
-                                      db.title(book),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w500,
-                                        color: p.ink,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                        control(
-                          Icons.more_horiz,
-                          t('Opções do livro', 'Book options'),
-                          () => bookMenu(book),
-                        ),
-                      ],
-                    ),
-                    if (!folded.contains(book['id']))
-                      Container(
-                        margin: const EdgeInsets.only(
-                          left: 11,
-                          top: 5,
-                          bottom: 5,
-                        ),
-                        padding: const EdgeInsets.only(left: 10),
-                        decoration: BoxDecoration(
-                          border: Border(left: BorderSide(color: p.border)),
-                        ),
-                        child: Column(
-                          children: [
-                            for (final row in db.notes(book['id']))
-                              sideRow(
-                                Icons.description_outlined,
-                                db.title(row),
-                                () => open(row),
-                                selected: db.selected == row['id'],
-                              ),
-                            sideRow(Icons.add, newLabel, () => newNote(book)),
-                          ],
-                        ),
-                      ),
-                  ],
-                ],
-              ),
-            ),
-            Divider(color: p.border, height: 1),
-            const SizedBox(height: 8),
-            sideRow(Icons.sync, t('Sincronizar', 'Sync'), syncMenu),
-            sideRow(
-              Icons.archive_outlined,
-              t('Arquivo', 'Archive'),
-              archiveMenu,
-            ),
-            sideRow(
-              Icons.settings_outlined,
-              t('Configurações', 'Settings'),
-              settings,
-            ),
-            const SizedBox(height: 10),
-          ],
-        ),
+              ...actions,
+            ],
+          );
+        },
       ),
     );
   }
@@ -427,6 +487,16 @@ extension DeskControls on _DeskState {
   }
 
   Widget toolbar(double width) {
+    Widget emphasis(IconData icon, String label, String marker) =>
+        ListenableBuilder(
+          listenable: body,
+          builder: (_, _) => control(
+            icon,
+            label,
+            () => format(marker),
+            active: body.active(marker),
+          ),
+        );
     Widget rule() => Container(
       width: 1,
       height: 18,
@@ -468,20 +538,12 @@ extension DeskControls on _DeskState {
                 glyph: 'H₂',
               ),
               rule(),
-              control(
-                Icons.format_bold,
-                t('Negrito', 'Bold'),
-                () => format('**'),
-              ),
-              control(
-                Icons.format_italic,
-                t('Itálico', 'Italic'),
-                () => format('*'),
-              ),
-              control(
+              emphasis(Icons.format_bold, t('Negrito', 'Bold'), '**'),
+              emphasis(Icons.format_italic, t('Itálico', 'Italic'), '*'),
+              emphasis(
                 Icons.strikethrough_s,
                 t('Tachado', 'Strikethrough'),
-                () => format('~~'),
+                '~~',
               ),
               rule(),
               control(
@@ -499,14 +561,10 @@ extension DeskControls on _DeskState {
                 t('Lista numerada', 'Numbered list'),
                 () => format('1. ', line: true),
               ),
-              control(
-                Icons.link,
-                'Link',
-                () => format('[', right: '](https://)'),
-              ),
+              control(Icons.link, 'Link', insertLink),
               rule(),
-              control(Icons.undo, t('Desfazer', 'Undo'), undo.undo),
-              control(Icons.redo, t('Refazer', 'Redo'), undo.redo),
+              control(Icons.undo, t('Desfazer', 'Undo'), body.undo),
+              control(Icons.redo, t('Refazer', 'Redo'), body.redo),
             ],
           ),
         ),
@@ -516,10 +574,11 @@ extension DeskControls on _DeskState {
 
   Widget page(double width, bool short) {
     final margin = math.max(width < 550 ? 21.0 : 40.0, (width - 720) / 2);
+    final font = editorFont;
     return LayoutBuilder(
       builder: (context, size) {
         return SingleChildScrollView(
-          key: ObjectKey(body),
+          key: PageStorageKey('manuscript-$attachedId'),
           padding: EdgeInsets.fromLTRB(
             margin,
             short
@@ -533,63 +592,83 @@ extension DeskControls on _DeskState {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              TextField(
-                key: const ValueKey('title'),
-                controller: title,
-                focusNode: titleFocus,
-                maxLines: 1,
-                style: TextStyle(
-                  fontFamily: 'SourceSerif',
-                  fontSize: short
-                      ? 27
-                      : width < 550
-                      ? 31
-                      : 40,
-                  height: 1.25,
-                  color: p.ink,
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: -.9,
+              ConstrainedBox(
+                constraints: BoxConstraints(minHeight: buttonSize),
+                child: Semantics(
+                  label: t('Título da nota', 'Note title'),
+                  child: TextField(
+                    key: const ValueKey('title'),
+                    controller: title,
+                    focusNode: titleFocus,
+                    maxLines: 1,
+                    style: TextStyle(
+                      fontFamily: font,
+                      fontSize: short
+                          ? 27
+                          : width < 550
+                          ? 31
+                          : 40,
+                      height: 1.25,
+                      color: p.ink,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: font == 'SourceSerif' ? -.9 : 0,
+                    ),
+                    decoration: InputDecoration.collapsed(
+                      hintText: t('Sem título', 'Untitled'),
+                      hintStyle: TextStyle(color: p.soft),
+                    ),
+                    textCapitalization: TextCapitalization.sentences,
+                    textInputAction: TextInputAction.next,
+                    onSubmitted: (_) => bodyFocus.requestFocus(),
+                  ),
                 ),
-                decoration: InputDecoration.collapsed(
-                  hintText: t('Sem título', 'Untitled'),
-                  hintStyle: TextStyle(color: p.soft),
-                ),
-                textCapitalization: TextCapitalization.sentences,
-                textInputAction: TextInputAction.next,
-                onSubmitted: (_) => bodyFocus.requestFocus(),
               ),
-              SizedBox(height: short ? 12 : 24),
+              SizedBox(height: short ? 6 : 18),
               ConstrainedBox(
                 constraints: BoxConstraints(
                   minHeight: math.max(52.0, size.maxHeight - 207),
                 ),
                 child: GestureDetector(
+                  // This only extends the text field's tap area into blank space.
+                  excludeFromSemantics: true,
                   behavior: HitTestBehavior.translucent,
                   onTap: () => bodyFocus.requestFocus(),
                   child: Align(
                     alignment: Alignment.topLeft,
-                    child: TextField(
-                      key: const ValueKey('body'),
-                      controller: body,
-                      focusNode: bodyFocus,
-                      undoController: undo,
-                      textCapitalization: TextCapitalization.sentences,
-                      keyboardType: TextInputType.multiline,
-                      smartQuotesType: SmartQuotesType.disabled,
-                      smartDashesType: SmartDashesType.disabled,
-                      minLines: 3,
-                      maxLines: null,
-                      style: TextStyle(
-                        fontFamily: 'SourceSerif',
-                        fontSize: width < 550 ? 18 : 20,
-                        height: 1.72,
-                        letterSpacing: 0,
-                        fontWeight: FontWeight.normal,
-                        color: p.ink,
-                      ),
-                      decoration: InputDecoration.collapsed(
-                        hintText: t('Comece a escrever…', 'Start writing…'),
-                        hintStyle: TextStyle(color: p.soft),
+                    child: Actions(
+                      actions: {
+                        UndoTextIntent: CallbackAction<UndoTextIntent>(
+                          onInvoke: (_) => body.undo(),
+                        ),
+                        RedoTextIntent: CallbackAction<RedoTextIntent>(
+                          onInvoke: (_) => body.redo(),
+                        ),
+                      },
+                      child: Semantics(
+                        label: t('Texto da nota', 'Note text'),
+                        child: TextField(
+                          key: const ValueKey('body'),
+                          controller: body,
+                          focusNode: bodyFocus,
+                          textCapitalization: TextCapitalization.sentences,
+                          keyboardType: TextInputType.multiline,
+                          smartQuotesType: SmartQuotesType.disabled,
+                          smartDashesType: SmartDashesType.disabled,
+                          minLines: 3,
+                          maxLines: null,
+                          style: TextStyle(
+                            fontFamily: font,
+                            fontSize: width < 550 ? 18 : 20,
+                            height: 1.72,
+                            letterSpacing: 0,
+                            fontWeight: FontWeight.normal,
+                            color: p.ink,
+                          ),
+                          decoration: InputDecoration.collapsed(
+                            hintText: t('Comece a escrever…', 'Start writing…'),
+                            hintStyle: TextStyle(color: p.soft),
+                          ),
+                        ),
                       ),
                     ),
                   ),

@@ -1,7 +1,7 @@
 name: writer
 description: Fólio, editor Markdown para escrita criativa
 publish_to: none
-version: 0.0.1+11
+version: 0.0.2+12
 environment:
   sdk: ">=3.10.0 <4.0.0"
 dependencies:
@@ -13,6 +13,7 @@ dependencies:
   dbus: ^0.8.1
   ffi: ^2.2.0
   crypto: ^3.0.7
+  characters: ^1.4.1
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -24,6 +25,10 @@ flutter:
     - assets/cloud/
     - assets/fonts/LICENSE.md
     - assets/fonts/SANS-LICENSE.md
+    - assets/fonts/AtkinsonHyperlegibleNext-OFL.txt
+    - assets/fonts/EBGaramond-OFL.txt
+    - assets/fonts/IBMPlexMono-OFL.txt
+    - assets/fonts/Literata-OFL.txt
   fonts:
     - family: SourceSerif
       fonts:
@@ -40,3 +45,39 @@ flutter:
         - asset: assets/fonts/SourceSans3-Regular.otf
         - asset: assets/fonts/SourceSans3-Semibold.otf
           weight: 600
+    # Keep the interface's SourceSans weights independent of editor styles.
+    - family: SourceSans3
+      fonts:
+        - asset: assets/fonts/SourceSans3-Regular.otf
+        - asset: assets/fonts/SourceSans3-Bold.otf
+          weight: 700
+        - asset: assets/fonts/SourceSans3-It.otf
+          style: italic
+        - asset: assets/fonts/SourceSans3-BoldIt.otf
+          weight: 700
+          style: italic
+    - family: AtkinsonHyperlegibleNext
+      fonts:
+        - asset: assets/fonts/AtkinsonHyperlegibleNext-Regular-Variable.ttf
+        - asset: assets/fonts/AtkinsonHyperlegibleNext-Italic-Variable.ttf
+          style: italic
+    - family: EBGaramond
+      fonts:
+        - asset: assets/fonts/EBGaramond-Regular-Variable.ttf
+        - asset: assets/fonts/EBGaramond-Italic-Variable.ttf
+          style: italic
+    - family: IBMPlexMono
+      fonts:
+        - asset: assets/fonts/IBMPlexMono-Regular.ttf
+        - asset: assets/fonts/IBMPlexMono-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/IBMPlexMono-Italic.ttf
+          style: italic
+        - asset: assets/fonts/IBMPlexMono-BoldItalic.ttf
+          weight: 700
+          style: italic
+    - family: Literata
+      fonts:
+        - asset: assets/fonts/Literata-Regular-Variable.ttf
+        - asset: assets/fonts/Literata-Italic-Variable.ttf
+          style: italic

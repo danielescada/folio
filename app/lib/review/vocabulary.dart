@@ -10,7 +10,3 @@ const vocabulary = [
     "house river village child woman voice door window eyes wood sound shoes garden roof hair clothes time summer years thing day night sun rain sea sky cat dog book story water wind earth flower world love city man girl boy mother father hand words text life heart street morning light tree leaves silence fox road home lake room car pen",
   ],
 ];
-const cliches = [
-  "era uma vez|no fundo do coração|de repente|frio na barriga|como se não houvesse amanhã|silêncio ensurdecedor|num piscar de olhos|o tempo voa|coração disparou|a luz no fim do túnel|mais cedo ou mais tarde",
-  "once upon a time|all of a sudden|in the blink of an eye|at the end of the day|time flies|deafening silence|heart skipped a beat|butterflies in my stomach|sooner or later|light at the end of the tunnel",
-];

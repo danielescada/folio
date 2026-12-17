@@ -142,7 +142,11 @@ void _decode(String source, int offset, String output, UdDocument document) {
 class _Parser {
   final native = _Native();
   Map<String, (UdLevel, String)> cache = {};
-  UdDocument process(String text, UdLevel level) {
+  Future<UdDocument> process(
+    String text,
+    UdLevel level,
+    SendPort? owner,
+  ) async {
     final document = <UdSentence>[];
     final next = <String, (UdLevel, String)>{};
     var size = 0;
@@ -163,9 +167,29 @@ class _Parser {
     }
 
     var start = 0;
+    final clock = Stopwatch()..start();
     for (final gap in _paragraph.allMatches(text)) {
       paragraph(start, gap.start);
       start = gap.end;
+      // A newer keystroke can make the rest of a long chapter obsolete.
+      // Cooperate between paragraphs without interrupting a native call.
+      if (owner != null && clock.elapsedMilliseconds >= 75) {
+        final progress = ReceivePort();
+        try {
+          owner.send((check: progress.sendPort));
+          final keepGoing = await progress.first.timeout(
+            const Duration(seconds: 30),
+            onTimeout: () => false,
+          );
+          if (keepGoing != true) {
+            cache = next;
+            return [];
+          }
+        } finally {
+          progress.close();
+        }
+        clock.reset();
+      }
     }
     paragraph(start, text.length);
     cache = next;
@@ -193,8 +217,8 @@ void _serve(SendPort ready) async {
   }
 
   await for (final command in commands) {
-    final (reply, text, pt, level) =
-        command as (SendPort, String, bool, UdLevel);
+    final (reply, text, pt, level, cancellable) =
+        command as (SendPort, String, bool, UdLevel, bool);
     idle?.cancel();
     try {
       if (language != pt) {
@@ -212,7 +236,9 @@ void _serve(SendPort ready) async {
           asset.close();
         }
       }
-      reply.send(parser!.process(text, level));
+      reply.send(
+        await parser!.process(text, level, cancellable ? reply : null),
+      );
       idle = Timer(const Duration(minutes: 3), dispose);
     } catch (e) {
       dispose();
@@ -232,7 +258,7 @@ Future<SendPort> _start() async {
 }
 
 final _worker = _start();
-Future<void> _available = Future.value();
+Future<void>? _available;
 
 /// The simple Dart rules are still available on development builds without
 /// a native library. Production callers can surface a localized warning.
@@ -249,22 +275,33 @@ Future<UdDocument> parseWithUdpipe(
   final previous = _available;
   final done = Completer<void>();
   _available = done.future;
-  await previous;
+  if (previous != null) await previous;
   try {
     if (isCurrent?.call() == false) return [];
-    return await _request(text, pt, level);
+    final parsed = await _request(text, pt, level, isCurrent);
+    return isCurrent?.call() == false ? [] : parsed;
   } finally {
+    // Do not keep a completed request (and its originating async zone)
+    // alive when the queue has drained.
+    if (_available == done.future) _available = null;
     done.complete();
   }
 }
 
-Future<UdDocument> _request(String text, bool pt, UdLevel level) async {
+Future<UdDocument> _request(
+  String text,
+  bool pt,
+  UdLevel level,
+  bool Function()? isCurrent,
+) async {
   final worker = await _worker;
   final reply = ReceivePort();
   try {
-    worker.send((reply.sendPort, text, pt, level));
+    worker.send((reply.sendPort, text, pt, level, isCurrent != null));
     await for (final message in reply) {
-      if (message is SendPort) {
+      if (message is ({SendPort check})) {
+        message.check.send(isCurrent?.call() != false);
+      } else if (message is SendPort) {
         try {
           final name = pt ? 'portuguese' : 'english';
           final asset = await rootBundle.load('assets/udpipe/$name.udpipe');

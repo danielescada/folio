@@ -17,6 +17,8 @@ const _msHost = 'login.microsoftonline.com';
 
 Future<void> launchLogin(Uri uri) async {
   if (uri.scheme != 'https' ||
+      uri.userInfo.isNotEmpty ||
+      uri.port != 443 ||
       !const {
         'www.dropbox.com',
         'accounts.google.com',
@@ -83,7 +85,7 @@ class GrantStore {
     );
     await errors;
     final value = (await output).trim();
-    if (status != 0 && op == 'write') throw const CloudFailure('storage');
+    if (status != 0 && op != 'read') throw const CloudFailure('storage');
     return value.isEmpty ? null : value;
   }
 
@@ -91,7 +93,17 @@ class GrantStore {
     if (_memory.containsKey(provider)) return _memory[provider];
     try {
       final raw = await _vault(provider, 'read');
-      if (raw != null) return _memory[provider] = jsonDecode(raw) as Entry;
+      if (raw != null) {
+        final grant = jsonDecode(raw);
+        if (grant is Entry &&
+            ['id', 'refresh', if (provider == drive) 'secret'].every(
+              (key) =>
+                  grant[key] is String &&
+                  (grant[key] as String).trim().isNotEmpty,
+            )) {
+          return _memory[provider] = grant;
+        }
+      }
     } catch (_) {
       /* A locked vault does not prevent interactive sign-in. */
     }
@@ -169,6 +181,12 @@ class OAuth {
         Uri(queryParameters: {'client_id': clientId, ...fields}).query,
       ),
     );
+    if (result.status == 429 ||
+        result.status >= 500 ||
+        result.status < 200 ||
+        result.status >= 300 && result.status < 400) {
+      checked(result);
+    }
     final response = result.json;
     if (result.status >= 400 || response.containsKey('error')) {
       throw CloudFailure(switch (response['error']) {

@@ -12,7 +12,7 @@ O Fólio organiza seus textos em **livros**. Dentro de cada livro, crie uma **no
 
 ### Linux
 
-Baixe o [AppImage para Linux x86-64](https://github.com/danielescada/folio/releases/download/0.0.1/Folio-x86_64.AppImage). O Fólio usa GTK 3. Abra o terminal na pasta do download e execute os dois comandos.
+Baixe o [AppImage para Linux x86-64](https://github.com/danielescada/folio/releases/download/0.0.2/Folio-x86_64.AppImage). O Fólio usa GTK 3. Abra o terminal na pasta do download e execute os dois comandos.
 
 ```sh
 chmod +x Folio-x86_64.AppImage
@@ -23,13 +23,13 @@ Se aparecer um erro de FUSE, use `./Folio-x86_64.AppImage --appimage-extract-and
 
 ### Android
 
-Baixe o [APK para Android 8 ou posterior](https://github.com/danielescada/folio/releases/download/0.0.1/Folio-Android.apk) no celular ou tablet. Abra o arquivo e siga as instruções de instalação. O mesmo APK funciona em ARM de 32 e 64 bits e em x86-64.
+Baixe o [APK para Android 8 ou posterior](https://github.com/danielescada/folio/releases/download/0.0.2/Folio-Android.apk) no celular ou tablet. Abra o arquivo e siga as instruções de instalação. O mesmo APK funciona em ARM de 32 e 64 bits e em x86-64.
 
 ### Como atualizar
 
 Espere o salvamento terminar, [exporte seus livros](#importar-e-exportar) e feche o Fólio. No Linux, abra o novo AppImage. No Android, abra o APK e escolha **Atualizar**.
 
-> **Desinstalar o app no Android apaga a biblioteca local.** A [versão 0.0.1](https://github.com/danielescada/folio/releases/tag/0.0.1) mantém a assinatura anterior e usa o código de instalação 11.
+> **Desinstalar o app no Android apaga a biblioteca local.** A [versão 0.0.2](https://github.com/danielescada/folio/releases/tag/0.0.2) mantém a assinatura anterior e usa o código de instalação 12.
 
 ## Seu primeiro capítulo
 
@@ -41,18 +41,25 @@ Espere o salvamento terminar, [exporte seus livros](#importar-e-exportar) e fech
 
 Na primeira abertura, você verá uma história de exemplo. Para guardá-la fora da lista, abra o menu **…** do livro e escolha **Arquivar livro**.
 
+Ao alternar entre capítulos com o app aberto, o Fólio lembra a posição de leitura e recupera o cursor ou a seleção se a nota continuar na mesma revisão.
+
 ## Escrita
 
 - **Formatar um trecho** — Selecione o texto e use a barra superior. No celular, deslize a barra para os lados para ver todos os comandos.
 - **Escrever sem distrações** — Selecione o ícone de expandir para entrar no **Modo foco**. Para sair, use o mesmo botão ou `Esc`.
 - **Mudar o tema** — Em **Configurações**, escolha **Claro**, **Escuro** ou **OLED**. O tema OLED usa fundo preto.
 - **Mudar o idioma** — Escolha **Português** ou **English** em **Configurações**. A escolha vale para a interface e a revisão neste aparelho. Seus textos ficam como você os escreveu.
+- **Mudar a fonte** — Abra **Configurações → Fonte do editor**. Cada nome aparece na própria fonte. A escolha vale para o título e o texto de todas as notas neste aparelho. As seis fontes funcionam offline e a exportação em Markdown permanece igual. Para voltar à fonte original, selecione **Source Serif 4 (padrão)**.
 
 Em celulares e tablets, a interface se compacta quando o teclado virtual deixa pouco espaço na tela. Com um teclado externo, você também pode usar os [atalhos](#atalhos).
 
 ### Mostrar ou ocultar o Markdown
 
 Em **Configurações**, desative **Mostrar Markdown**. O trecho `**rio**` passa a aparecer como **rio**. Ative de novo para editar os símbolos ou o endereço de um link. A exportação preserva o Markdown nos dois modos.
+
+Com os marcadores ocultos, as setas, a seleção, a cópia e as teclas de apagar atuam sobre o texto visível. Para escrever uma palavra em negrito, pressione `Ctrl+B`, digite a palavra e pressione `Ctrl+B` de novo antes de continuar. O botão destacado na barra indica que o estilo está ativo.
+
+Com texto selecionado, o mesmo comando aplica ou remove o negrito da seleção. O itálico (`Ctrl+I`) e o botão de tachado funcionam da mesma forma. Para criar um link, selecione o texto, toque em **Link** e informe o endereço.
 
 | Para escrever | Digite |
 | --- | --- |
@@ -62,9 +69,13 @@ Em **Configurações**, desative **Mostrar Markdown**. O trecho `**rio**` passa 
 | Citação | `> A noite caiu.` |
 | Lista | `- Primeiro item` ou `1. Primeiro item` |
 
+Pressione `Enter` no fim de um item para continuar a lista. Pressione `Enter` em um item vazio para sair dela. Para transformar vários parágrafos em uma lista, selecione-os e use o botão de lista. Toque no mesmo botão outra vez para remover a formatação.
+
 ## Revisão e ritmo
 
 Escolha uma ferramenta na barra inferior. No celular, mantenha o dedo sobre um ícone para ver o nome. Percorra os resultados na horizontal e selecione um deles para localizar o trecho. Feche a ferramenta com **×**. Os destaques são temporários.
+
+As palavras e expressões mais frequentes aparecem primeiro. Em caso de empate, vem antes a que apareceu primeiro na nota. A ferramenta **Extensão das frases** segue a ordem de leitura. Em notas longas, a contagem e a revisão se atualizam após uma breve pausa na digitação.
 
 ### Ortografia e gramática
 
@@ -91,15 +102,19 @@ Você pode combinar substantivos, pronomes, verbos, advérbios, adjetivos, conju
 
 A ferramenta abre em **Clichês**. Selecione o nome do filtro para trocar de análise.
 
+Selecione uma expressão na lista para destacar só as ocorrências dela. Selecione-a de novo para ir à próxima. Use **Mostrar todas** para voltar a ver os outros resultados.
+
 | Filtro | O que observar |
 | --- | --- |
-| Clichês | Expressões familiares como *num piscar de olhos*. |
+| Clichês | Reveja expressões familiares como *num piscar de olhos*. Quando duas começam no mesmo ponto, o Fólio conta só a mais longa, como *engoliu em seco antes de responder*. |
 | Palavras de preenchimento | Experimente ler a frase sem termos como *realmente*. |
 | Voz passiva | Em *a carta foi escrita*, veja se vale a pena dizer quem escreveu. |
-| Pronomes vagos | Veja se fica claro a quem o pronome se refere. |
+| Pronomes vagos | Em *Ana viu Maria. Ela sorriu.*, veja se o leitor sabe quem sorriu. O filtro procura referências ausentes ou mais de uma pessoa plausível. |
 | Confusões frequentes | Selecione um termo para comparar usos como *mas* e *mais*. |
 | Ilusões lexicais | Procure duplicações seguidas de uma a quatro palavras, como *o rio o rio*. |
 | SVO | Observe se muitas frases seguem a ordem sujeito, verbo e objeto. |
+
+Em **SVO**, ative **Apenas no início da frase** na barra de resultados. O filtro inclui *A menina leu o livro* e deixa de fora *Ontem, a menina leu o livro*. No celular, mantenha o dedo sobre o ícone ao lado de **SVO** para ver o nome da opção. A preferência fica salva no aparelho.
 
 ### Extensão das frases
 
@@ -136,11 +151,11 @@ Selecione **Flesch** para ver a facilidade de leitura. A escala vai de 0 a 100. 
 
 | Quero… | Onde encontrar |
 | --- | --- |
-| Abrir um arquivo como nova nota | Abra uma nota do livro de destino e escolha **… → Importar Markdown**. |
+| Abrir um arquivo como nova nota | Escolha **… → Importar Markdown** ao lado do livro de destino, mesmo que esteja vazio. A opção também aparece no menu da nota. |
 | Salvar uma cópia da nota | No canto superior direito, escolha **… → Exportar Markdown**. |
 | Salvar um livro inteiro | Na biblioteca, abra **… → Exportar livro** ao lado do livro. |
 
-Se o arquivo começar com `# Título`, esse título dá nome à nota. Caso contrário, o Fólio usa o nome do arquivo sem a extensão.
+Escolha um arquivo de texto em UTF-8. Se o arquivo começar com `# Título`, esse título dá nome à nota. Caso contrário, o Fólio usa o nome do arquivo sem a extensão. Se a importação ultrapassar o limite de 16 MiB da biblioteca, o Fólio mantém a biblioteca como estava.
 
 A exportação do livro reúne as notas ativas em um arquivo `.md`, separadas por `---`. As notas arquivadas ficam de fora. Se importar esse arquivo de volta, ele vira **uma única nota**.
 
@@ -165,6 +180,8 @@ O Fólio salva no aparelho. Para levar as alterações a outro dispositivo, abra
 
 **Faça cópias de segurança.** A sincronização também transmite exclusões. No Android, exporte seus textos antes de desinstalar. No Linux, feche o Fólio e copie a pasta `~/.local/share/folio/`. A biblioteca fica em `library.json`. O app recria os arquivos em `Markdown/` e pode sobrescrever edições feitas ali.
 
+Se o Fólio indicar que a biblioteca foi salva, mas as cópias em `Markdown/` estão desatualizadas, confira o espaço livre e as permissões da pasta e reabra o app. O Fólio tentará gerar as cópias novamente.
+
 ## Atalhos
 
 Consulte **Configurações → Atalhos**. O sistema pode reservar algumas combinações.
@@ -172,7 +189,9 @@ Consulte **Configurações → Atalhos**. O sistema pode reservar algumas combin
 | Ação | Teclas |
 | --- | --- |
 | Negrito ou itálico | `Ctrl+B` ou `Ctrl+I` |
-| Desfazer | `Ctrl+Z` |
+| Inserir link | `Ctrl+K` |
+| Desfazer ou refazer | `Ctrl+Z` ou `Ctrl+Shift+Z` |
+| Abrir Configurações | `Ctrl+,` |
 | Salvar | `Ctrl+S` |
 | Criar nota ou, se a biblioteca estiver vazia, criar o primeiro livro | `Ctrl+Shift+N` |
 | Importar ou exportar nota | `Ctrl+O` ou `Ctrl+Shift+S` |

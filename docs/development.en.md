@@ -2,7 +2,7 @@
 
 [User guide](guide.en.md) · [Sync](sync.md) · [Português](development.pt-BR.md)
 
-Folio uses Dart and Flutter. The interface and text editor run without a WebView, Python, or a local server. To use the app without building it, download [version 0.0.1](https://github.com/danielescada/folio/releases/tag/0.0.1).
+Folio uses Dart and Flutter. The interface and text editor run without a WebView, Python, or a local server. To use the app without building it, download [version 0.0.2](https://github.com/danielescada/folio/releases/tag/0.0.2).
 
 [Setup](#setup) · [Linux and native tests](#linux-and-native-tests) · [Android](#android) · [Project structure](#project-structure) · [Offline review](#offline-review) · [Data](#data) · [Licenses](#licenses-and-credits)
 
@@ -19,7 +19,7 @@ flutter analyze
 flutter test
 ```
 
-The standard suite covers editing, shortcuts, layouts, basic review, library storage, and simulated sync. You can run it before building the native libraries.
+The standard suite covers editing, shortcuts, layouts, basic review, and storage. You can run it before building the native libraries. The [integration test](../app/test/sync_integration_test.dart) uses three temporary libraries and combines the Bluetooth protocol over a local connection, a shared folder, and an in-memory cloud service. It checks conflicts, deletions, and repeated exchanges.
 
 ## Linux and native tests
 
@@ -31,8 +31,10 @@ lib="$PWD/build/linux/x64/release/bundle/lib"
 flutter test --no-pub \
   --dart-define=FOLIO_UDPIPE_LIB="$lib/libfolio_udpipe.so" \
   --dart-define=FOLIO_MEGA_LIB="$lib/libfolio_mega.so" \
-  test_native
+  test test_native
 ```
+
+This command repeats the standard suite with the compiled libraries and includes the UDPipe and MEGA tests. To run the native tests alone, use `test_native` as the only directory at the end of the command.
 
 To test the interface without opening your own books, close Folio and start a separate library in a temporary directory. The terminal prints the path so you can find the library later.
 
@@ -54,7 +56,7 @@ The script reads the version from [pubspec.yaml](../app/pubspec.yaml) and writes
 
 ## Android
 
-We tested the 0.0.1 build with JDK 25, Android SDK 36, Build Tools 36.0.0, and NDK 28.2.13676358. Gradle includes Google Play services for Drive authorization.
+We tested the 0.0.2 build with JDK 25, Android SDK 36, Build Tools 36.0.0, and NDK 28.2.13676358. Gradle includes Google Play services for Drive authorization.
 
 ```sh
 flutter build apk --release
@@ -104,6 +106,8 @@ The Flesch score uses its own sentence and syllable estimates. Its counts can di
 ## Data
 
 - **Library** — Linux uses `~/.local/share/folio/` or `FOLIO_HOME`. Android uses the app’s private directory. The main files are `library.json` and `settings.json`.
+- **Linux recovery** — Folio saves `library.json` before updating the generated files in `Markdown/`. A `markdown.pending` marker indicates an unfinished update. On the next launch or save, Folio tries to rebuild the copies from `library.json`.
+- **Settings** — If `settings.json` contains invalid JSON, Folio can open the library with default settings. Before writing a new preference, it preserves the invalid file as `settings.invalid-<id>.json`. If the library itself fails to load, Folio shows a recovery screen and keeps the original file.
 - **Deletion** — Folio removes the generated Markdown copy on Linux and keeps identifiers and revisions without the title or body. This prevents old copies from restoring deleted content during sync.
 - **Bluetooth** — Android advertises the service over SDP. Linux uses BlueZ over D-Bus and L2CAP and RFCOMM sockets. Linux computers connect to one another on RFCOMM channel 19. FOL1 tests cover partial reads, disconnections, conflicts, and confirmation after saving.
 - **Cloud** — Builds accept public identifiers through `--dart-define=DROPBOX_APP_KEY=...` and `--dart-define=ONEDRIVE_CLIENT_ID=...`. On Linux, Google Drive sign-in returns to a temporary port on `127.0.0.1`.
@@ -114,7 +118,8 @@ The Flesch score uses its own sentence and syllable estimates. Its counts can di
 Folio’s own code uses the [MIT license](../LICENSE). Authors retain ownership of their writing.
 
 - [UDPipe 1.4.0](https://github.com/ufal/udpipe/tree/v1.4.0) uses MPL 2.0. The BNOSAC UD 2.1 models dated January 11, 2018 use CC BY-SA 4.0. See the [model credits and checksums](../app/assets/udpipe/NOTICE.txt).
-- [Fonts](../app/assets/fonts/), [dictionaries](../app/assets/dictionaries/), and the [MEGA client](../app/assets/cloud/NOTICE.txt) have their own licenses.
+- Adobe supplies [Source Serif 4](https://github.com/adobe-fonts/source-serif) and [Source Sans 3](https://github.com/adobe-fonts/source-sans). The other fonts come from Google Fonts ([Atkinson Hyperlegible Next](https://github.com/google/fonts/tree/main/ofl/atkinsonhyperlegiblenext), [EB Garamond](https://github.com/google/fonts/tree/main/ofl/ebgaramond), [IBM Plex Mono](https://github.com/google/fonts/tree/main/ofl/ibmplexmono), and [Literata](https://github.com/google/fonts/tree/main/ofl/literata)). Folio includes the [font files and their SIL OFL 1.1 licenses](../app/assets/fonts/).
+- The [dictionaries](../app/assets/dictionaries/) and the [MEGA client](../app/assets/cloud/NOTICE.txt) have their own licenses.
 - Visual references for service icons come from [Dropbox](https://commons.wikimedia.org/wiki/File:Dropbox_Icon.svg), [Google Drive](https://commons.wikimedia.org/wiki/File:Google_Drive_icon_%282020%29.svg), [MEGA](https://commons.wikimedia.org/wiki/File:Mega_logo.svg), and [OneDrive](https://commons.wikimedia.org/wiki/File:Microsoft_Office_OneDrive_%282019%E2%80%932025%29.svg).
 
 [Back to the user guide](guide.en.md)

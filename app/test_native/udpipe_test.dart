@@ -11,6 +11,53 @@ import '../test/widget_test.dart' show example;
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final pt = Library(), en = Library()..prefs['lang'] = 'en';
+  test(
+    'Cancel a stale chapter and keep offsets correct for the next request',
+    () async {
+      final long = List.generate(
+        220,
+        (i) => 'Maria abriu a porta $i e encontrou o livro.',
+      ).join('\n\n');
+      var checks = 0;
+      final cancelled = await parseWithUdpipe(
+        long,
+        true,
+        isCurrent: () => ++checks == 1,
+      );
+      expect(cancelled, isEmpty);
+      expect(checks, greaterThan(1));
+      const current = '🌱 Maria abriu a porta.';
+      final fresh = await parseWithUdpipe(current, true);
+      final maria = fresh.single.firstWhere((w) => w.form == 'Maria');
+      expect(maria.range.textInside(current), 'Maria');
+    },
+  );
+
+  test('Long chapter checks preserve ranges across workers', () async {
+    const sample = 'Era uma vez. **Nós** vai ao rio. João abriu o livro.';
+    const count = 320;
+    final chapter = List.filled(count, sample).join('\n\n');
+    expect(chapter.length, greaterThanOrEqualTo(longNoteThreshold));
+    for (final (tool, word) in [
+      (0, 'vai'),
+      (1, 'livro'),
+      (2, 'rio'),
+      (3, 'era uma vez'),
+    ]) {
+      final matches = await analyzeText(
+        chapter,
+        tool,
+        0,
+        pt,
+        classes: WordClass.values.toSet(),
+        onParserError: () => fail('No parser'),
+      );
+      final hit = matches.firstWhere((f) => f.word == word);
+      expect(hit.ranges, hasLength(count), reason: word);
+      expect(hit.ranges.last.textInside(chapter).toLowerCase(), word);
+      if (tool == 0) expect(hit.suggestions, contains('vamos'));
+    }
+  });
   Future<List<Finding>> review(
     Library db,
     String text,

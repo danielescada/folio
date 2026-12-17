@@ -15,32 +15,90 @@ const _passive = [
   r"(?:am|is|are|was|were|be|been|being|got|gets?|isn['’]t|aren['’]t|wasn['’]t|weren['’]t)\s+(?:(?:\p{L}+ly|not|never|already|also|just)\s+){0,2}(?:\p{L}{2,}ed|written|seen|made|built|eaten|taken|given|known|held|lost|read|sold|chosen|bought|sent|found|stolen|broken|told|brought|caught|sung|shown|drawn|taught|done|heard|left|put|thrown|cut|won|driven|kept|forgotten|hidden|grown|paid|worn)",
 ];
 
-List<Finding> _issues(String text, bool pt, Issue issue) {
-  final grouped = <Object, Finding>{};
+// Non-destructive phrase checks can span emphasis at a word boundary.
+// Corrections continue to require literal whitespace so applying one
+// cannot remove formatting markers or cross a Markdown link destination.
+const _emphasisEdge = r'(?:\*{1,3}|_{1,3}|~~)?';
+const _softSpace = r'(?:[ \t]*\r?\n[ \t]*|[ \t]+)';
+const _phraseSpace = _emphasisEdge + _softSpace + _emphasisEdge;
+final _phraseBoundary = RegExp('^' + _phraseSpace + r'$');
+final _gaps = RegExp(r'\s+');
+final _inlineMarkers = RegExp(r'[*_~]+');
+
+String _issueKey(String source) => wordKey(source).replaceAll(_gaps, ' ');
+
+class _IssueMatches {
+  _IssueMatches(this.text, this.issue);
+  final String text;
+  final Issue issue;
+  final _matches = <String, Finding>{};
+  bool get isEmpty => _matches.isEmpty;
+  List<Finding> get results => _matches.values.toList();
+
   void add(TextRange range, {String? note, String? label}) {
-    final w = range.textInside(text).toLowerCase();
-    grouped
-        .putIfAbsent((
-          w,
-          note,
-          label,
-        ), () => Finding(w, tone: issue.index, note: note, label: label))
+    // Group by the SVO label if present, so extra spaces, case and Markdown
+    // around a subject do not produce duplicate buttons for the same triple.
+    final literal = range.textInside(text);
+    final word = _issueKey(
+      label == null ? literal.replaceAll(_inlineMarkers, '') : literal,
+    );
+    final key = label == null ? word : _issueKey(label);
+    _matches
+        .putIfAbsent(
+          key,
+          () => Finding(word, tone: issue.index, note: note, label: label),
+        )
         .ranges
         .add(range);
   }
+}
 
+final _subjectDeterminers = [
+  _list(
+    'meu minha meus minhas seu sua seus suas nosso nossa nossos nossas este esta estes estas esse essa esses essas aquele aquela aqueles aquelas',
+  ),
+  _list('my your his her our their its this that these those'),
+];
+
+// In the basic reviewer, allow a leading article, possessive or adjective
+// to be part of the subject. Commas separate introductory phrases.
+bool _startsWithSubject(
+  String text,
+  List<Token> tokens,
+  List<Set<WordClass>> tags,
+  int subject,
+  bool pt,
+) {
+  for (var i = 0; i < subject; i++) {
+    if (!tags[i].contains(WordClass.article) &&
+        !tags[i].contains(WordClass.adjective) &&
+        !_subjectDeterminers[pt ? 0 : 1].contains(tokens[i].key))
+      return false;
+  }
+  return !RegExp(r'[,;:]')
+      .hasMatch(text.substring(tokens.first.start, tokens[subject].start));
+}
+
+List<Finding> _issues(
+  String text,
+  bool pt,
+  Issue issue, {
+  bool openings = false,
+}) {
+  final grouped = _IssueMatches(text, issue);
   final lang = pt ? 0 : 1;
   switch (issue) {
     case Issue.cliche:
+      for (final range in _clicheMatches(text, pt)) {
+        grouped.add(range);
+      }
     case Issue.filler:
     case Issue.passive:
-      final source = issue == Issue.cliche
-          ? cliches
-          : issue == Issue.passive
-          ? _passive
-          : _fillers;
-      for (final m in _pattern(source[lang]).allMatches(text)) {
-        add(TextRange(start: m.start, end: m.end));
+      final source = issue == Issue.passive
+          ? _passive[lang].replaceAll(r'\s+', _phraseSpace)
+          : _fillers[lang].replaceAll(' ', _phraseSpace);
+      for (final m in _pattern(source).allMatches(text)) {
+        grouped.add(TextRange(start: m.start, end: m.end));
       }
     case Issue.illusion:
       final tokens = words.allMatches(text).map(Token.new).toList();
@@ -51,13 +109,13 @@ List<Finding> _issues(String text, bool pt, Issue issue) {
           for (var j = 0; j < 2 * n - 1; j++) {
             final a = tokens[i + j], b = tokens[i + j + 1];
             if ((j < n && a.key != tokens[i + j + n].key) ||
-                !_space.hasMatch(text.substring(a.end, b.start))) {
+                !_phraseBoundary.hasMatch(text.substring(a.end, b.start))) {
               same = false;
               break;
             }
           }
           if (same) {
-            add(
+            grouped.add(
               TextRange(start: tokens[i].start, end: tokens[i + 2 * n - 1].end),
             );
             i += 2 * n - 1;
@@ -98,63 +156,17 @@ List<Finding> _issues(String text, bool pt, Issue issue) {
               'lay|lie': '“Lay” takes an object in the present tense. “Lie” can mean to recline.',
             };
       for (final e in warnings.entries) {
-        for (final m in _pattern(e.key).allMatches(text)) {
-          add(
+        for (final m in _pattern(
+          e.key.replaceAll(' ', _phraseSpace),
+        ).allMatches(text)) {
+          grouped.add(
             TextRange(start: m.start, end: m.end),
             note: e.value,
           );
         }
       }
     case Issue.loose:
-      final personal = pt
-          ? const {'ele', 'ela', 'eles', 'elas'}
-          : const {'he', 'she', 'they', 'it', 'him', 'her', 'them'};
-      final vague = pt
-          ? const {'isso', 'isto', 'aquilo'}
-          : const {'this', 'that', 'these', 'those'};
-      var previous = 0;
-      for (final sentence in sentences(text)) {
-        var candidates = 0;
-        final ts = sentence.tokens;
-        for (final (i, word) in ts.indexed) {
-          final w = word.key;
-          final next = i + 1 < ts.length ? ts[i + 1].key : '';
-          final alone = vague.contains(w) && (next.isEmpty || _verb(next, pt));
-          final dummy =
-              !pt &&
-              w == 'it' &&
-              i == 0 &&
-              ts
-                  .take(4)
-                  .any(
-                    (token) => const {
-                      'rain',
-                      'rains',
-                      'raining',
-                      'snowing',
-                      'late',
-                      'early',
-                      'cold',
-                      'dark',
-                      'hot',
-                      'sunny',
-                    }.contains(token.key),
-                  );
-          if (alone ||
-              personal.contains(w) &&
-                  !dummy &&
-                  (candidates == 0 ? previous : candidates) != 1) {
-            add(
-              word.range,
-              note: pt
-                  ? 'Está claro a quem ou a que este pronome se refere?'
-                  : 'Is it clear who or what this pronoun refers to?',
-            );
-          }
-          if (_classify(ts, i, pt).contains(WordClass.noun)) candidates++;
-        }
-        previous = candidates;
-      }
+      return _loosePronouns(text, pt, null);
     case Issue.svo:
       for (final s in sentences(text)) {
         final ts = s.tokens;
@@ -167,6 +179,8 @@ List<Finding> _issues(String text, bool pt, Issue issue) {
           }
           if (!tags[subject].contains(WordClass.noun) &&
               !tags[subject].contains(WordClass.pronoun))
+            continue;
+          if (openings && !_startsWithSubject(text, ts, tags, subject, pt))
             continue;
           if (const {
             'is',
@@ -199,7 +213,7 @@ List<Finding> _issues(String text, bool pt, Issue issue) {
             end: ts[object].end,
           );
           if (RegExp(r'[,;:]').hasMatch(range.textInside(text))) continue;
-          add(
+          grouped.add(
             range,
             label: [ts[subject].raw, ts[v].raw, ts[object].raw].join(' · '),
             note: pt
@@ -210,6 +224,5 @@ List<Finding> _issues(String text, bool pt, Issue issue) {
         }
       }
   }
-  return grouped.values.toList()
-    ..sort((a, b) => a.ranges.first.start.compareTo(b.ranges.first.start));
+  return grouped.results;
 }

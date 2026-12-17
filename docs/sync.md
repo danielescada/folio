@@ -12,11 +12,13 @@ Open **Sync** in the sidebar. Choose a method based on your devices and connecti
 
 > **Each exchange includes the whole library**, including books, archived items, and deletions. Use trusted devices and private folders. Folio does not add its own encryption to `.folio` files.
 
-Before the first exchange, update both devices and export a copy of important drafts. Version 0.0.1 has automated tests with simulated connections and accounts. Bluetooth on physical devices and sync with live cloud accounts still need testing.
+Before the first exchange, update both devices and export a copy of important drafts. Version 0.0.2 has automated tests with simulated connections and accounts. Bluetooth on physical devices and sync with live cloud accounts still need testing.
 
 ## Bluetooth
 
 Install Folio on both devices. Enable Bluetooth Classic and pair the devices in system settings. Linux needs BlueZ running. You can turn off Wi-Fi and mobile data.
+
+After selecting **Receive**, you can choose **Cancel** while waiting for the other device. Once connected, wait for confirmation on both devices.
 
 ### Between Android and Linux
 
@@ -46,9 +48,11 @@ Open **Sync**, choose the service, and select **Sync directly**. Use the same ac
 
 To bring changes from both devices together, sync the first device, then the second, then the first again.
 
+Folio checks the copies in your account before uploading changes. If this device’s copy already matches the result, Folio skips the upload. Listing and reading files still uses data.
+
 ### First connection
 
-MEGA uses your account. For the other three services, version 0.0.1 requires you to register an app with the provider. Follow the steps for the service you plan to use.
+MEGA uses your account. For the other three services, version 0.0.2 requires you to register an app with the provider. Follow the steps for the service you plan to use.
 
 #### MEGA
 
@@ -74,7 +78,7 @@ Use one [Google Cloud](https://console.cloud.google.com/) project. Enable the Dr
 - **Linux** — Create a [Desktop app](https://developers.google.com/identity/protocols/oauth2/native-app) OAuth client. Enter the **Client ID** and **Client secret** in Folio. Complete authorization in your browser.
 - **Android** — Create an Android OAuth client with package name `org.folio.writer` and the signing certificate’s SHA-1 fingerprint. [Android authorization](https://developer.android.com/identity/authorization) uses Google Play services.
 
-The [0.0.1 APK](https://github.com/danielescada/folio/releases/tag/0.0.1) uses SHA-1 fingerprint `E2:F0:A6:96:3F:36:63:7E:83:7E:D4:BC:E6:B8:33:E7:DE:84:E7:B3`. If you sign the APK yourself, use your own certificate’s fingerprint.
+The [0.0.2 APK](https://github.com/danielescada/folio/releases/tag/0.0.2) uses SHA-1 fingerprint `E2:F0:A6:96:3F:36:63:7E:83:7E:D4:BC:E6:B8:33:E7:DE:84:E7:B3`. If you sign the APK yourself, use your own certificate’s fingerprint.
 
 Google Drive keeps copies in the [private app data folder](https://developers.google.com/workspace/drive/api/guides/appdata). This folder is hidden from the regular Drive interface.
 
@@ -84,6 +88,9 @@ Google Drive keeps copies in the [private app data folder](https://developers.go
 | --- | --- |
 | The other device is missing | Check pairing, Android permissions, and BlueZ on Linux. Bluetooth Low Energy–only adapters cannot make this connection. |
 | The connection timed out or only one device confirmed | Select **Receive** again, reconnect from the other device, and check the text on both. |
+| Folio says it saved changes on this device only | Sync again to confirm the other copy. This can happen if you lose the connection at the end of a transfer or an edit arrives during sync. |
+| The service returned a partial list | Wait a moment and try again. Folio stops the upload to avoid saving an incomplete version. |
+| A copy in the folder is invalid | Back up the entire folder before changing it. Let the cloud client finish downloading the `.folio` files and try again. |
 | A copy appeared with `(2)` in its title | Both devices may have edited the same note. Compare the versions, combine the passages you want to keep, and archive the extra copy. |
 | The app needs authorization again | Check your account and app registration. If the system keyring is unavailable, authorization may last only for the session. |
 | The library reached the size limit | Each library or copy can hold up to 16 MiB including metadata. Direct cloud sync accepts up to 128 copies and 64 MiB of incoming data per operation. Archiving a note keeps its text in the library. |

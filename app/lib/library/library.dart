@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
+
+import 'package:characters/characters.dart';
 
 import 'platform.dart';
 import 'records.dart';
@@ -16,11 +19,19 @@ class Library {
   Entry prefs = {};
   String version = '', selected = '';
   final _dirty = <String>{};
+  final _unsavedPreferences = <String>{};
   Future<void> _queue = Future.value();
   bool _needsSave = false;
+  bool mirrorPending = false;
+  bool invalidPreferences = false;
+  int newConflicts = 0;
   bool get dirty => _needsSave;
   bool get pt => prefs['lang'] != 'en';
-  String get theme => prefs['theme'] ?? 'light';
+  String get theme => switch (prefs['theme']) {
+    'dark' => 'dark',
+    'oled' => 'oled',
+    _ => 'light',
+  };
   String get model =>
       pageModels.containsKey(prefs['model']) ? prefs['model'] : 'A4';
   String t(String p, String e) => pt ? p : e;
@@ -41,9 +52,29 @@ class Library {
   String title(Entry row) =>
       row['title'].isEmpty ? t('Sem título', 'Untitled') : row['title'];
   String markdown(Entry row) => "# ${row['title']}\n\n${row['body']}";
+
+  String exportName(Entry row) {
+    final name = title(row)
+        .replaceAll(RegExp(r'[\x00-\x1f\\/:*?"<>|]'), '-')
+        .replaceFirst(RegExp(r'\.md$', caseSensitive: false), '')
+        .trim();
+    final safe = StringBuffer();
+    var bytes = 0;
+    for (final cluster in name.characters) {
+      bytes += utf8.encode(cluster).length;
+      if (bytes > 240) break;
+      safe.write(cluster);
+    }
+    return (safe.isEmpty ? t('Sem título', 'Untitled') : safe.toString()) +
+        '.md';
+  }
+
   Future<void> load() async {
     final data = await backend('load', {});
-    prefs = Map<String, dynamic>.from(data['preferences'] ?? {});
+    _unsavedPreferences.clear();
+    invalidPreferences = data['invalidPreferences'] == true;
+    prefs = Map<String, dynamic>.from(data['preferences'] ?? {})
+      ..removeWhere((_, value) => value is! String);
     selected = prefs['note'] ?? '';
     _replace(data);
     if (version.isEmpty && items.isEmpty && _deletions.isEmpty) {
@@ -71,6 +102,7 @@ class Library {
 
   void _replace(Entry data) {
     version = data['version'];
+    mirrorPending = data['mirrorPending'] == true;
     final rows = List<Entry>.from(data['items']);
     items = rows.where((r) => r['deleted'] != true).toList();
     _deletions = rows.where((r) => r['deleted'] == true).toList();
@@ -78,9 +110,16 @@ class Library {
   }
 
   void ensureSelection() {
-    final visible = books.expand((b) => notes(b['id']));
-    if (visible.any((r) => r['id'] == selected)) return;
-    selected = visible.firstOrNull?['id'] ?? '';
+    final firstByBook = <String, String>{};
+    final visibleBooks = {for (final book in books) book['id']};
+    for (final row in items) {
+      if (row['archived'] == true || !visibleBooks.contains(row['book']))
+        continue;
+      if (row['id'] == selected) return;
+      firstByBook.putIfAbsent(row['book'], () => row['id']);
+    }
+    selected =
+        visibleBooks.map((id) => firstByBook[id]).nonNulls.firstOrNull ?? '';
   }
 
   void restore(Entry row) {
@@ -99,33 +138,39 @@ class Library {
     if (row['archived'] != true || !items.contains(row)) {
       throw StateError('Only archived items can be deleted');
     }
-    await save();
     await _enqueue(() async {
+      await _flush();
+      if (row['archived'] != true || !items.contains(row)) {
+        throw StateError('The archived item changed');
+      }
       final removed = items
           .where((r) => r['id'] == row['id'] || r['book'] == row['id'])
           .toList();
       final markers = removed.map((r) => deletion(r)).toList();
-      final keep = items.where((r) => !removed.contains(r)).toList();
+      final keep = items.where((r) => !removed.contains(r));
       final response = await backend('save', {
         'version': version,
-        'items': [...keep, ..._deletions, ...markers],
+        'items': [..._snapshot(keep), ..._deletions, ...markers],
       });
       version = response['version'];
-      items = keep;
+      mirrorPending = response['mirrorPending'] == true;
+      items.removeWhere(removed.contains);
       _deletions.addAll(markers);
       ensureSelection();
     });
   }
 
+  Entry _newRow(String title, String parent, String body, {String? id}) =>
+      <String, dynamic>{
+        'id': id ?? newId(),
+        'rev': id ?? newId(),
+        'book': parent,
+        'title': title,
+        'body': body,
+        'past': <String>[],
+      };
   Entry add(String title, String parent, String body, {String? id}) {
-    final row = <String, dynamic>{
-      'id': id ?? newId(),
-      'rev': id ?? newId(),
-      'book': parent,
-      'title': title,
-      'body': body,
-      'past': <String>[],
-    };
+    final row = _newRow(title, parent, body, id: id);
     items.add(row);
     _needsSave = true;
     return row;
@@ -142,54 +187,103 @@ class Library {
   }
 
   Future<void> prefer(String key, String value) async {
-    if (prefs[key] == value) return;
+    if (prefs[key] == value && !_unsavedPreferences.contains(key)) return;
     prefs[key] = value;
     await _enqueue(() async {
-      await backend('preference', {'key': key, 'value': value});
+      try {
+        await backend('preference', {'key': key, 'value': value});
+        _unsavedPreferences.remove(key);
+      } catch (_) {
+        _unsavedPreferences.add(key);
+        rethrow;
+      }
     });
   }
 
-  Future<void> _enqueue(Future<void> Function() job) {
+  Future<T> _enqueue<T>(Future<T> Function() job) {
     final result = _queue.then((_) => job());
-    _queue = result.catchError((Object _) {});
+    _queue = result.then<void>((_) {}, onError: (Object _) {});
     return result;
   }
 
-  Future<void> save() => _enqueue(() async {
+  // Freeze revisions before the first asynchronous boundary.
+  List<Entry> _snapshot(Iterable<Entry> rows) => [
+    for (final row in rows) {...row, 'past': List.of(row['past'])},
+  ];
+
+  Future<void> save() => _enqueue(_flush);
+
+  Future<void> _flush() async {
     if (!_needsSave) return;
     _needsSave = false;
     _dirty.clear();
     try {
-      // Freeze revisions before the first asynchronous boundary.
-      final snapshot = items
-          .map((r) => {...r, 'past': List.of(r['past'])})
-          .toList();
       final response = await backend('save', {
-        'items': [...snapshot, ..._deletions],
+        'items': [..._snapshot(items), ..._deletions],
         'version': version,
       });
       version = response['version'];
+      mirrorPending = response['mirrorPending'] == true;
     } catch (_) {
       _needsSave = true;
       rethrow;
     }
-  });
-  Future<bool> sync(String route, Entry parameters) async {
-    await save();
-    final data = await backend(route, {...parameters, 'version': version});
-    _replace(data);
-    ensureSelection();
-    await save();
-    return data['ackLost'] != true;
   }
 
-  Entry importMarkdown(String name, String content) {
-    final raw = content.replaceAll('\r\n', '\n');
+  Future<bool> sync(String route, Entry parameters) => _enqueue(() async {
+    await _flush();
+    final known = {for (final row in items) row['id']};
+    final data = await backend(route, {...parameters, 'version': version});
+    // A late IME edit or a lifecycle save may arrive while the radio or
+    // cloud is busy. Apply it on top of the committed remote snapshot.
+    final lateEdit = dirty;
+    _replace(
+      lateEdit
+          ? <String, dynamic>{
+              ...data,
+              'items': mergeRows(List<Entry>.from(data['items']), [
+                ...items,
+                ..._deletions,
+              ]),
+            }
+          : data,
+    );
+    ensureSelection();
+    newConflicts = items
+        .where(
+          (row) =>
+              (row['id'] as String).startsWith('c-') &&
+              !known.contains(row['id']),
+        )
+        .length;
+    await _flush();
+    return data['ackLost'] != true && !lateEdit;
+  });
+
+  Entry importMarkdown(String name, String content, {String? bookId}) {
+    final parent = bookId ?? book['id'];
+    if (!books.any((row) => row['id'] == parent))
+      throw StateError('Missing book');
+    if (content.contains('\x00'))
+      throw const FormatException('Binary document');
+    final raw = content
+        .replaceFirst(RegExp(r'^\uFEFF'), '')
+        .replaceAll('\r\n', '\n')
+        .replaceAll('\r', '\n');
     final match = RegExp(r'^# ([^\n]*)(?:\n\n?|$)').firstMatch(raw);
-    return add(
+    final row = _newRow(
       match?.group(1) ?? name.replaceFirst(RegExp(r'\.[^.]+$'), ''),
-      book['id'],
+      parent,
       raw.substring(match?.end ?? 0),
     );
+    // A valid 16 MiB file may overflow the library once added to the other
+    // books. Do not put the editor in an unsavable state on import.
+    encodeDocument({
+      'version': newId(),
+      'items': [...items, ..._deletions, row],
+    });
+    items.add(row);
+    _needsSave = true;
+    return row;
   }
 }
