@@ -2,9 +2,9 @@
 
 [Português](guide.pt-BR.md) · [Home](../README.md) · **Writing** · [Review](review.en.md) · [Sync](sync.md) · [Development](development.en.md)
 
-A **book** holds all the **notes** for one story. A note can be a chapter, a scene, or a rough draft. Folio saves your work on this device as you type.
+Create a **book** for your story and a **note** for each chapter or scene. Folio saves your work on this device as you type. You can write and revise without an account or an internet connection.
 
-**Already installed Folio?** [Start your first chapter](#your-first-chapter).
+**Already installed?** [Write your first chapter](#your-first-chapter) or [review a draft](review.en.md).
 
 [Installation](#installation-and-updates) · [Markdown](#show-or-hide-markdown) · [Settings](#settings) · [Export](#import-and-export) · [Archive](#archive-and-deletion) · [Shortcuts](#shortcuts)
 
@@ -12,7 +12,7 @@ A **book** holds all the **notes** for one story. A note can be a chapter, a sce
 
 ### Linux
 
-1. Download the [AppImage for Linux x86-64](https://github.com/danielescada/folio/releases/download/0.0.2/Folio-x86_64.AppImage). Folio uses GTK 3.
+1. Download the [AppImage for Linux x86-64](https://github.com/danielescada/folio/releases/download/0.0.3/Folio-x86_64.AppImage). Folio uses GTK 3.
 2. Open a terminal in the download folder and run both commands.
 
 ```sh
@@ -24,7 +24,7 @@ If you see a FUSE error, run `./Folio-x86_64.AppImage --appimage-extract-and-run
 
 ### Android
 
-Download the [APK for Android 8 or later](https://github.com/danielescada/folio/releases/download/0.0.2/Folio-Android.apk) on your phone or tablet. Open the file and follow the installation prompts. The same APK supports 32-bit and 64-bit ARM and x86-64.
+Download the [APK for Android 8 or later](https://github.com/danielescada/folio/releases/download/0.0.3/Folio-Android.apk) on your phone or tablet. Open the file and follow the installation prompts. The same APK supports 32-bit and 64-bit ARM and x86-64.
 
 ### How to update
 
@@ -32,6 +32,17 @@ Wait for Folio to finish saving, [export your books](#import-and-export), and cl
 
 - **Linux** — Open the new AppImage.
 - **Android** — Open the new APK and choose **Update**. **Uninstalling Folio erases your local library.**
+
+<details>
+<summary>Verify a download on Linux</summary>
+
+Save [SHA256SUMS.txt](https://github.com/danielescada/folio/releases/download/0.0.3/SHA256SUMS.txt) in the same folder as your AppImage or APK. Open a terminal there and run the command below. Check that your file is listed with `OK`.
+
+```sh
+sha256sum --check --ignore-missing SHA256SUMS.txt
+```
+
+</details>
 
 ## Your first chapter
 
@@ -69,7 +80,7 @@ When you return to a chapter during the same session, Folio remembers your readi
 
 ### Show or hide Markdown
 
-Open **Settings** and toggle **Show Markdown**. For example, `**three times**` appears as **three times** when the markers are hidden. Both keep the formatting in the exported file.
+Turn off **Settings → Show Markdown** to see `**three times**` as **three times**. You can turn the symbols back on at any time. Exported files keep their Markdown.
 
 <p align="center">
   <a href="screenshots/markdown-source.png"><img src="screenshots/markdown-source.png" width="386" alt="With Show Markdown on, two asterisks appear on each side of three times."></a>
@@ -106,7 +117,19 @@ Open **Settings** at the bottom of the library. Your choices stay on this device
 
 ## Revision and rhythm
 
-Choose a tool on the bottom bar. On a phone, press and hold an icon to see its name. [See examples of spelling, repetitions, word classes, clichés, and rhythm](review.en.md).
+Choose a tool on the bottom bar, then select a result to jump to the passage. On a phone, press and hold an icon to see its name.
+
+[Check grammar](review.en.md#spelling-and-grammar) · [Find repetitions](review.en.md#repetitions) · [Explore sentence rhythm](review.en.md#sentence-length) · [All review tools](review.en.md)
+
+<details>
+<summary>See the editor on a phone and a tablet</summary>
+
+<p align="center">
+  <a href="screenshots/mobile-editor.png"><img src="screenshots/mobile-editor.png" width="220" alt="Chapter open in the phone editor."></a>
+  <a href="screenshots/tablet.png"><img src="screenshots/tablet.png" width="530" alt="Repeated words highlighted on a tablet in dark mode."></a>
+</p>
+
+</details>
 
 ## Counts and readability
 

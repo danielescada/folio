@@ -2,7 +2,7 @@
 
 [English](sync.md) · [Início](../README.pt-BR.md) · [Escrita](guide.pt-BR.md) · [Revisão](review.pt-BR.md) · **Sincronização** · [Desenvolvimento](development.pt-BR.md)
 
-Abra **Sincronizar** na barra lateral. Escolha como quer transferir os textos.
+Abra **Sincronizar** na barra lateral sempre que quiser trocar alterações. Use o mesmo método nos dois aparelhos.
 
 | Situação | Escolha |
 | --- | --- |
@@ -12,7 +12,7 @@ Abra **Sincronizar** na barra lateral. Escolha como quer transferir os textos.
 
 > **Cada troca inclui a biblioteca inteira**, com livros, notas arquivadas e exclusões. Use aparelhos de confiança e pastas privadas. O Fólio não acrescenta criptografia aos arquivos `.folio`.
 
-Antes da primeira troca, [faça uma cópia de segurança](guide.pt-BR.md#dados-e-sincronização). A versão 0.0.2 passou por testes automatizados com conexões e contas simuladas. A troca entre aparelhos físicos e o uso de contas reais de nuvem ainda precisam de validação.
+[Faça uma cópia dos livros](guide.pt-BR.md#dados-e-sincronização) antes da primeira troca. Os testes automatizados simulam as conexões e as contas. Ainda faltam testes de Bluetooth entre aparelhos e de sincronização com contas reais na nuvem.
 
 ## Bluetooth
 
@@ -64,7 +64,7 @@ A pasta local e a nuvem direta podem guardar os arquivos em locais diferentes. S
 
 ### Primeira conexão
 
-No MEGA, use sua conta. Para os outros três serviços, a versão 0.0.2 exige um cadastro de aplicativo no provedor. Use o mesmo cadastro nos dois aparelhos. Abra apenas as instruções do serviço escolhido.
+No **MEGA**, entre com a sua conta. No **Dropbox**, no **OneDrive** e no **Google Drive**, cadastre um aplicativo no provedor antes de começar. Use o mesmo cadastro nos dois aparelhos. Abra as instruções do seu serviço abaixo.
 
 <details>
 <summary><strong>MEGA</strong> · E-mail e senha</summary>
@@ -107,7 +107,7 @@ Crie uma credencial para cada plataforma no mesmo projeto.
 - **Linux** — Crie um cliente OAuth de [aplicativo para computador](https://developers.google.com/identity/protocols/oauth2/native-app). Informe **Client ID** e **Client secret** no Fólio e autorize no navegador.
 - **Android** — Crie um [cliente Android](https://developer.android.com/identity/authorization) com o pacote `org.folio.writer` e a impressão digital SHA-1 do certificado. A autorização usa o Google Play Services.
 
-O [APK oficial 0.0.2](https://github.com/danielescada/folio/releases/tag/0.0.2) usa `E2:F0:A6:96:3F:36:63:7E:83:7E:D4:BC:E6:B8:33:E7:DE:84:E7:B3`. Se você assinar o APK com outra chave, use o SHA-1 dela.
+O [APK oficial 0.0.3](https://github.com/danielescada/folio/releases/tag/0.0.3) usa `E2:F0:A6:96:3F:36:63:7E:83:7E:D4:BC:E6:B8:33:E7:DE:84:E7:B3`. Se você assinar o APK com outra chave, use o SHA-1 dela.
 
 As cópias ficam na [pasta privada do aplicativo](https://developers.google.com/workspace/drive/api/guides/appdata), oculta na interface normal do Drive.
 

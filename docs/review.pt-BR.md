@@ -2,7 +2,11 @@
 
 [English](review.en.md) · [Início](../README.pt-BR.md) · [Escrita](guide.pt-BR.md) · **Revisão** · [Sincronização](sync.pt-BR.md) · [Desenvolvimento](development.pt-BR.md)
 
-Abra uma nota e escolha uma ferramenta na barra inferior. No celular, mantenha o dedo sobre um ícone para ver o nome. Se a barra estiver escondida, saia do [Modo foco](guide.pt-BR.md#escrita) e recolha o teclado.
+1. Em **Configurações**, escolha o idioma do texto.
+2. Abra uma nota e escolha uma ferramenta na barra inferior. No celular, mantenha o dedo sobre um ícone para ver o nome.
+3. Selecione um resultado para ir ao trecho. Feche a ferramenta com **×** para remover os destaques.
+
+O texto só muda quando você edita o trecho ou aceita uma sugestão.
 
 | Quero… | Ferramenta |
 | --- | --- |
@@ -13,7 +17,7 @@ Abra uma nota e escolha uma ferramenta na barra inferior. No celular, mantenha o
 | Avaliar o ritmo da cena | [Extensão das frases](#extensão-das-frases) |
 | Estimar páginas ou entender o índice Flesch | [Contagem e leitura](#contagem-e-leitura) |
 
-Deslize a lista de resultados para os lados. Selecione um resultado para localizar o trecho. As expressões mais frequentes aparecem primeiro. Os empates seguem a ordem do texto. Feche a ferramenta com **×** para tirar os destaques.
+Deslize a lista de resultados para os lados. As palavras e expressões mais frequentes aparecem primeiro. Em caso de empate, vale a ordem do texto.
 
 ## Ortografia e gramática
 
@@ -38,7 +42,7 @@ No exemplo, selecione **está**. Como o sujeito é *as luzes*, o Fólio sugere *
 
 ## Repetições
 
-Cada palavra recebe uma cor. Selecione **sino × 3** para destacar só *sino*. Selecione de novo para ir à próxima ocorrência. Use **Mostrar todas** para recuperar as outras cores.
+Selecione **sino × 3** para acompanhar o sino ao longo da cena. Toque de novo para ir à próxima ocorrência. Use **Mostrar todas** para comparar com *rio* e *água*. Cada palavra tem uma cor.
 
 <picture>
   <source media="(max-width: 600px)" srcset="screenshots/mobile-repetitions.pt-BR.png">
@@ -123,7 +127,7 @@ Escolha **SVO** e ative **Apenas no início da frase** na barra de resultados. O
 
 ## Extensão das frases
 
-Os resultados seguem a ordem da nota. Escolha **Curtas** para ver as frases de até cinco palavras. Selecione **#2 · 2 palavras** para localizar a segunda frase, *Clara parou.*
+Escolha **Curtas** e selecione **#2 · 2 palavras** para encontrar a frase *Clara parou.* Leia o início em voz alta. Depois, experimente juntar as duas primeiras frases. Em qual versão a pausa parece mais longa?
 
 <picture>
   <source media="(max-width: 600px)" srcset="screenshots/mobile-sentence-length.pt-BR.png">
@@ -160,6 +164,7 @@ A contagem e a revisão usam o corpo da nota aberta. O título fica de fora. O F
 
 ## Se a revisão parecer estranha
 
+- **Barra oculta** — Saia do [Modo foco](guide.pt-BR.md#escrita) e recolha o teclado.
 - **Idioma errado** — Em **Configurações**, escolha o idioma do texto. Essa escolha também muda os menus.
 - **Revisão básica** — O modelo de idioma está indisponível. As regras locais continuam ativas e o agrupamento de flexões fica desativado. [Entenda a revisão offline](development.pt-BR.md#revisão-offline).
 - **Sugestão inadequada** — Feche a janela para preservar o trecho. Confira com cuidado nomes próprios e falas de personagens.

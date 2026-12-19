@@ -2,9 +2,9 @@
 
 [English](guide.en.md) · [Início](../README.pt-BR.md) · **Escrita** · [Revisão](review.pt-BR.md) · [Sincronização](sync.pt-BR.md) · [Desenvolvimento](development.pt-BR.md)
 
-Cada **livro** reúne as **notas** de uma história. Uma nota pode ser um capítulo, uma cena ou um rascunho. O Fólio salva tudo no aparelho enquanto você escreve.
+Crie um **livro** para a sua história e uma **nota** para cada capítulo ou cena. O Fólio salva o texto no aparelho enquanto você escreve. Dá para escrever e revisar sem internet e sem criar uma conta.
 
-**Já instalou?** [Comece seu primeiro capítulo](#seu-primeiro-capítulo).
+**Já instalou?** [Escreva o primeiro capítulo](#seu-primeiro-capítulo) ou [revise um rascunho](review.pt-BR.md).
 
 [Instalação](#instalação-e-atualização) · [Markdown](#mostrar-ou-ocultar-o-markdown) · [Configurações](#configurações) · [Exportação](#importar-e-exportar) · [Arquivo](#arquivo-e-exclusão) · [Atalhos](#atalhos)
 
@@ -12,7 +12,7 @@ Cada **livro** reúne as **notas** de uma história. Uma nota pode ser um capít
 
 ### Linux
 
-1. Baixe o [AppImage para Linux x86-64](https://github.com/danielescada/folio/releases/download/0.0.2/Folio-x86_64.AppImage). O Fólio usa GTK 3.
+1. Baixe o [AppImage para Linux x86-64](https://github.com/danielescada/folio/releases/download/0.0.3/Folio-x86_64.AppImage). O Fólio usa GTK 3.
 2. Abra o terminal na pasta do download e execute os dois comandos.
 
 ```sh
@@ -24,7 +24,7 @@ Se aparecer um erro de FUSE, execute `./Folio-x86_64.AppImage --appimage-extract
 
 ### Android
 
-Baixe o [APK para Android 8 ou posterior](https://github.com/danielescada/folio/releases/download/0.0.2/Folio-Android.apk) no celular ou tablet. Abra o arquivo e siga as instruções de instalação. O mesmo APK funciona em ARM de 32 e 64 bits e em x86-64.
+Baixe o [APK para Android 8 ou posterior](https://github.com/danielescada/folio/releases/download/0.0.3/Folio-Android.apk) no celular ou tablet. Abra o arquivo e siga as instruções de instalação. O mesmo APK funciona em ARM de 32 e 64 bits e em x86-64.
 
 ### Como atualizar
 
@@ -32,6 +32,17 @@ Espere o salvamento terminar, [exporte os livros](#importar-e-exportar) e feche 
 
 - **Linux** — Abra o novo AppImage.
 - **Android** — Abra o novo APK e escolha **Atualizar**. **Desinstalar o app apaga a biblioteca local.**
+
+<details>
+<summary>Verificar o download no Linux</summary>
+
+Salve [SHA256SUMS.txt](https://github.com/danielescada/folio/releases/download/0.0.3/SHA256SUMS.txt) na mesma pasta do AppImage ou APK. Abra o terminal nessa pasta e execute o comando abaixo. Confira se aparece `OK` ao lado do arquivo.
+
+```sh
+sha256sum --check --ignore-missing SHA256SUMS.txt
+```
+
+</details>
 
 ## Seu primeiro capítulo
 
@@ -69,7 +80,7 @@ Ao voltar a um capítulo com o app aberto, você retoma a leitura de onde parou.
 
 ### Mostrar ou ocultar o Markdown
 
-Em **Configurações**, use **Mostrar Markdown** para alternar entre as duas visualizações. Por exemplo, `**três vezes**` passa a aparecer como **três vezes** quando você oculta os símbolos. O arquivo exportado mantém a formatação em ambas.
+Desative **Configurações → Mostrar Markdown** para ver `**três vezes**` como **três vezes**. Você pode reativar os símbolos quando quiser. O arquivo exportado mantém o Markdown.
 
 <p align="center">
   <a href="screenshots/markdown-source.pt-BR.png"><img src="screenshots/markdown-source.pt-BR.png" width="386" alt="Com Mostrar Markdown ligado, aparecem dois asteriscos de cada lado de três vezes."></a>
@@ -106,7 +117,19 @@ Abra **Configurações** no fim da barra lateral. As escolhas ficam neste aparel
 
 ## Revisão e ritmo
 
-Escolha uma ferramenta na barra inferior. No celular, mantenha o dedo sobre o ícone para ver o nome. [Veja exemplos de ortografia, repetições, classes, clichês e ritmo](review.pt-BR.md).
+Escolha uma ferramenta na barra inferior e selecione um resultado para ir até o trecho. No celular, mantenha o dedo sobre um ícone para ver o nome.
+
+[Conferir a gramática](review.pt-BR.md#ortografia-e-gramática) · [Encontrar repetições](review.pt-BR.md#repetições) · [Avaliar o ritmo](review.pt-BR.md#extensão-das-frases) · [Todas as ferramentas](review.pt-BR.md)
+
+<details>
+<summary>Ver o editor no celular e no tablet</summary>
+
+<p align="center">
+  <a href="screenshots/mobile-editor.pt-BR.png"><img src="screenshots/mobile-editor.pt-BR.png" width="220" alt="Capítulo aberto no editor do celular."></a>
+  <a href="screenshots/tablet.pt-BR.png"><img src="screenshots/tablet.pt-BR.png" width="530" alt="Palavras repetidas em destaque no tablet com tema escuro."></a>
+</p>
+
+</details>
 
 ## Contagem e leitura
 

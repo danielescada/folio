@@ -2,7 +2,7 @@
 
 [Português](sync.pt-BR.md) · [Home](../README.md) · [Writing](guide.en.md) · [Review](review.en.md) · **Sync** · [Development](development.en.md)
 
-Open **Sync** in the sidebar. Pick the method that fits your devices.
+Open **Sync** in the sidebar whenever you want to exchange changes. Choose one method for both devices.
 
 | I want to… | Choose |
 | --- | --- |
@@ -12,7 +12,7 @@ Open **Sync** in the sidebar. Pick the method that fits your devices.
 
 > **Each exchange includes the entire library**, including books, archived notes, and deletions. Use trusted devices and private folders. Folio does not add its own encryption to `.folio` files.
 
-[Back up your writing](guide.en.md#storage-and-sync) before the first exchange. Version 0.0.2 passed automated tests with simulated connections and accounts. Physical Bluetooth transfers and live cloud accounts still need testing.
+[Back up your books](guide.en.md#storage-and-sync) before the first sync. Automated tests simulate connections and cloud accounts. Transfers over physical Bluetooth radios and live cloud accounts still need testing.
 
 ## Bluetooth
 
@@ -64,7 +64,7 @@ Local folders and direct cloud sync may use different storage locations. When sw
 
 ### First connection
 
-MEGA uses your account. For the other three services, Folio 0.0.2 requires you to register an app with the provider. Use the same registration on both devices. Open the instructions for your service below.
+For **MEGA**, sign in with your account. For **Dropbox**, **OneDrive**, and **Google Drive**, register an app with the provider first. Use the same registration on both devices. Expand your service below.
 
 <details>
 <summary><strong>MEGA</strong> · Email and password</summary>
@@ -107,7 +107,7 @@ Create credentials for each platform in the same project.
 - **Linux** — Create a [Desktop app](https://developers.google.com/identity/protocols/oauth2/native-app) OAuth client. Enter the **Client ID** and **Client secret** in Folio and approve access in the browser.
 - **Android** — Create an [Android client](https://developer.android.com/identity/authorization) using the package `org.folio.writer` and the signing certificate’s SHA-1 fingerprint. Authorization uses Google Play services.
 
-The [official 0.0.2 APK](https://github.com/danielescada/folio/releases/tag/0.0.2) uses `E2:F0:A6:96:3F:36:63:7E:83:7E:D4:BC:E6:B8:33:E7:DE:84:E7:B3`. If you sign your own APK, use your certificate’s SHA-1 fingerprint.
+The [official 0.0.3 APK](https://github.com/danielescada/folio/releases/tag/0.0.3) uses `E2:F0:A6:96:3F:36:63:7E:83:7E:D4:BC:E6:B8:33:E7:DE:84:E7:B3`. If you sign your own APK, use your certificate’s SHA-1 fingerprint.
 
 Google Drive stores the copies in the [private app data folder](https://developers.google.com/workspace/drive/api/guides/appdata), hidden from the regular Drive interface.
 

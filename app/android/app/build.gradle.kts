@@ -30,12 +30,6 @@ android {
         versionName = flutter.versionName
     }
 
-    externalNativeBuild {
-        ndkBuild {
-            path = file("../../native/Android.mk")
-        }
-    }
-
     val localKey = rootProject.file("../../signing/local.p12")
     signingConfigs {
         if (localKey.isFile) {
@@ -70,13 +64,42 @@ dependencies {
     implementation("com.google.android.gms:play-services-auth:21.5.1")
 }
 
+// ndk-build splits absolute project paths at spaces. Run it from native/ and
+// keep both the makefiles and the generated paths relative to that directory.
+abstract class BuildUdpipe : Exec() {
+    @get:OutputDirectory abstract val libraries: DirectoryProperty
+}
+
+val ndkDir = androidComponents.sdkComponents.ndkDirectory
+val nativeDir = file("../../native")
+androidComponents.onVariants { variant ->
+    val name = variant.name.replaceFirstChar { it.uppercase() }
+    val buildUdpipe = tasks.register<BuildUdpipe>("build${name}Udpipe") {
+        workingDir(nativeDir)
+        inputs.files(fileTree(nativeDir) { include("*.mk", "*.cpp", "*.h", "udpipe/**") })
+        val ndk = ndkDir.get().asFile
+        inputs.file(ndk.resolve("source.properties"))
+        commandLine(
+            ndk.resolve("ndk-build"), "-j3", "NDK_PROJECT_PATH=null",
+            "APP_BUILD_SCRIPT=Android.mk", "NDK_APPLICATION_MK=Application.mk",
+            "APP_ABI=armeabi-v7a arm64-v8a x86_64",
+            "APP_PLATFORM=android-${variant.minSdk.apiLevel}",
+            "NDK_DEBUG=${if (variant.debuggable) 1 else 0}",
+            "NDK_OUT=${temporaryDir.relativeTo(nativeDir)}",
+        )
+        argumentProviders.add {
+            listOf("NDK_LIBS_OUT=${libraries.get().asFile.relativeTo(nativeDir)}")
+        }
+    }
+    variant.sources.jniLibs?.addGeneratedSourceDirectory(buildUdpipe, BuildUdpipe::libraries)
+}
+
 val megaDir = layout.buildDirectory.dir("generated/mega")
 val megaSource = file("../../native/mega")
-val megaNdk = androidComponents.sdkComponents.ndkDirectory
 val buildMega by tasks.registering(Exec::class) {
     inputs.dir(megaSource)
     outputs.dir(megaDir)
-    commandLine("bash", megaSource.resolve("build.sh"), megaDir.get().asFile, megaNdk.get().asFile)
+    commandLine("bash", megaSource.resolve("build.sh"), megaDir.get().asFile, ndkDir.get().asFile)
 }
 android.sourceSets.getByName("main").jniLibs.srcDir(megaDir.get().asFile)
 tasks.named("preBuild").configure { dependsOn(buildMega) }

@@ -2,19 +2,19 @@
 
 [Português](development.pt-BR.md) · [Home](../README.md) · [Writing](guide.en.md) · [Review](review.en.md) · [Sync](sync.md) · **Development**
 
-To write with Folio, [download the app](https://github.com/danielescada/folio/releases/tag/0.0.2). To build it, start with the setup below.
+This guide builds [Folio 0.0.3](https://github.com/danielescada/folio/releases/tag/0.0.3) on Linux x86-64. To install a release, see the [user guide](guide.en.md#installation-and-updates).
 
 [Setup](#setup) · [Linux](#linux-and-native-tests) · [AppImage](#build-the-appimage) · [Android](#android) · [Code](#project-structure) · [Data](#data) · [Licenses](#licenses-and-credits)
 
 ## Setup
 
-These instructions use a Linux x86-64 host. The editor and interface use Dart and Flutter. The build also compiles UDPipe in C++ and the MEGA client in Go. The editor runs without a WebView, Python, or a local server.
+Flutter builds the editor. The native build compiles UDPipe in C++ and the MEGA client in Go.
 
 1. Install Git, Go 1.24 or later, and the [Flutter version specified by the project](../app/.fvmrc), currently 3.50.3. Make sure `flutter` and `go` are on your `PATH`. The repository includes the Go dependencies.
 2. Get the code and enter the app directory. If you already have a checkout, run `cd app` from the repository root.
 
 ```sh
-git clone https://github.com/danielescada/folio.git
+git clone --branch 0.0.3 https://github.com/danielescada/folio.git
 cd folio/app
 ```
 
@@ -72,13 +72,13 @@ The script takes the version from [pubspec.yaml](../app/pubspec.yaml) and replac
 
 ## Android
 
-The 0.0.2 build used JDK 25, Android SDK 36, Build Tools 36.0.0, and NDK 28.2.13676358. Gradle includes Google Play services for Drive authorization.
+We built 0.0.3 with JDK 25, Android SDK 36, Build Tools 36.0.0, and NDK 28.2.13676358. Gradle runs `ndk-build` from `app/native/` using relative paths, so the project folder can contain spaces.
 
 ```sh
 flutter build apk --release
 ```
 
-The APK is at `build/app/outputs/flutter-apk/app-release.apk`. To copy it without overwriting a previous build, run the following commands.
+The APK is at `build/app/outputs/flutter-apk/app-release.apk`. The command below copies it to `releases/` only if the destination file does not already exist.
 
 ```sh
 mkdir -p ../releases
@@ -104,6 +104,7 @@ For your own distribution, keep these files outside Git and back them up securel
 | Bluetooth and cloud authorization | [sync](../app/lib/sync/) |
 | Fonts, dictionaries, models, and native code | [assets](../app/assets/) and [native](../app/native/) |
 | File pickers and platform builds | [linux](../app/linux/) and [android](../app/android/) |
+| Documentation and screenshots | [docs](./) and [screenshots](screenshots/) |
 | Regression tests | [test](../app/test/) and [test_native](../app/test_native/) |
 
 ## Offline review

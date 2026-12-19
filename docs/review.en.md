@@ -2,7 +2,11 @@
 
 [Português](review.pt-BR.md) · [Home](../README.md) · [Writing](guide.en.md) · **Review** · [Sync](sync.md) · [Development](development.en.md)
 
-Open a note and choose a tool on the bottom bar. On a phone, press and hold an icon to see its name. If the bar is hidden, leave [Focus mode](guide.en.md#writing) and dismiss the keyboard.
+1. Match the language in **Settings** to the language of your draft.
+2. Open a note and choose a tool on the bottom bar. On a phone, press and hold an icon to see its name.
+3. Select a result to find the passage. Close the tool with **×** to clear the highlights.
+
+Your text changes only when you edit it or accept a suggestion.
 
 | I want to… | Tool |
 | --- | --- |
@@ -13,7 +17,7 @@ Open a note and choose a tool on the bottom bar. On a phone, press and hold an i
 | Explore the rhythm of a scene | [Sentence length](#sentence-length) |
 | Estimate pages or understand the Flesch score | [Counts and readability](#counts-and-readability) |
 
-Scroll through results horizontally. Select a result to jump to the passage. The most frequent words and phrases come first. Ties follow the order of the text. Close the tool with **×** to clear the highlights.
+Scroll sideways for more results. Words and phrases appear in order of frequency. Ties follow the order of the text.
 
 ## Spelling and grammar
 
@@ -38,7 +42,7 @@ In this example, select **is**. The subject is *the lights*, so Folio suggests *
 
 ## Repetitions
 
-Each repeated word has its own color. Select **bell × 3** to highlight only *bell*. Select it again to find the next occurrence. Choose **Show all** to bring back the other colors.
+Select **bell × 3** to follow the bell through the scene. Select it again to jump to the next occurrence. Choose **Show all** to compare it with *time* and *river*. Each word has its own color.
 
 <picture>
   <source media="(max-width: 600px)" srcset="screenshots/mobile-repetitions.png">
@@ -123,7 +127,7 @@ Choose **SVO** and turn on **Sentence openings only** in the results bar. The fi
 
 ## Sentence length
 
-Results follow the order of the note. Choose **Short** to see sentences of up to five words. Select **#2 · 2 words** to find the second sentence, *Clara stopped.*
+Choose **Short** and select **#2 · 2 words** to find *Clara stopped.* Read the opening aloud, then try joining the first two sentences. Which version makes the pause feel longer?
 
 <picture>
   <source media="(max-width: 600px)" srcset="screenshots/mobile-sentence-length.png">
@@ -160,6 +164,7 @@ Counts and review cover the body of the open note. They exclude the title. Folio
 
 ## If the results look wrong
 
+- **Missing toolbar** — Leave [Focus mode](guide.en.md#writing) and dismiss the keyboard.
 - **Wrong language** — In **Settings**, select the language of the text. This changes the menus too.
 - **Basic review** — The language model is unavailable. Local rules still work, and word form grouping is disabled. [Learn about offline review](development.en.md#offline-review).
 - **Unhelpful suggestion** — Close the dialog to keep the passage. Take extra care with names and dialogue.
