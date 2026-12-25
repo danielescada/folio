@@ -6,6 +6,21 @@ Este guia mostra como compilar o [Fólio 0.0.3](https://github.com/danielescada/
 
 [Preparação](#preparação) · [Linux](#linux-e-testes-nativos) · [AppImage](#gerar-o-appimage) · [Android](#android) · [Código](#estrutura) · [Dados](#dados) · [Licenças](#licenças-e-créditos)
 
+## Prévia local
+
+Para a [0.0.9](preview.pt-BR.md), use a pasta de trabalho atual e pule o comando de clonagem da 0.0.3 abaixo. A exportação offline funciona em Dart. LibreOffice, Calibre e EPUBCheck servem apenas para validação. O PDF usa os arquivos EB Garamond incluídos no app e duas variantes estáticas de peso 700 geradas a partir das fontes variáveis.
+
+Para configurar os cadastros ao compilar, passe `--dart-define-from-file=/caminho/externo/folio.json` a cada comando de compilação do Flutter. Use o mesmo cadastro nos aparelhos que compartilham os textos. O arquivo é opcional. Os valores ficam dentro do app. Use apenas credenciais destinadas a clientes públicos instalados.
+
+| Serviço | Configuração |
+| --- | --- |
+| Dropbox | `DROPBOX_APP_KEY`. Para voltar pelo navegador no Linux, cadastre `http://127.0.0.1:PORTA/` e defina `DROPBOX_LOOPBACK_PORT` com essa porta. A entrada manual do código continua disponível. |
+| OneDrive | `ONEDRIVE_CLIENT_ID`. Use `ONEDRIVE_LOOPBACK` com valor `true` no Linux para um cliente público configurado para retorno local. Por padrão, o app usa código de dispositivo e aguarda a confirmação automaticamente. |
+| Google Drive | O Linux usa `GOOGLE_DESKTOP_CLIENT_ID` e `GOOGLE_DESKTOP_CLIENT_SECRET` do cliente para computador. O Android usa o pacote e o certificado de assinatura cadastrados no mesmo projeto do Google. |
+| MEGA | Não exige configuração ao compilar. A sessão fica na memória. |
+
+Consulte o [cadastro dos serviços](sync.pt-BR.md#primeira-conexão). Nunca inclua senhas, tokens de renovação ou credenciais confidenciais de clientes web.
+
 ## Preparação
 
 O Flutter compila o editor. As bibliotecas nativas incluem o UDPipe em C++ e o cliente MEGA em Go.

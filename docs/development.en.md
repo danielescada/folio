@@ -6,6 +6,21 @@ This guide builds [Folio 0.0.3](https://github.com/danielescada/folio/releases/t
 
 [Setup](#setup) · [Linux](#linux-and-native-tests) · [AppImage](#build-the-appimage) · [Android](#android) · [Code](#project-structure) · [Data](#data) · [Licenses](#licenses-and-credits)
 
+## Local preview
+
+For [0.0.9](preview.en.md), start inside the existing checkout and skip the 0.0.3 clone command below. The app builds offline exports in Dart. LibreOffice, Calibre and EPUBCheck are for validation only. The PDF renderer uses the bundled EB Garamond fonts including static weight 700 instances of the two variable files.
+
+To supply app registrations at build time, pass `--dart-define-from-file=/path/outside/folio.json` to each Flutter build. Use the same registration on devices that share drafts. The file is optional. Values are embedded in the app, so include only credentials intended for installed public clients.
+
+| Service | Build configuration |
+| --- | --- |
+| Dropbox | `DROPBOX_APP_KEY`. To enable browser return on Linux, register `http://127.0.0.1:PORT/` and set `DROPBOX_LOOPBACK_PORT` to that port. Manual code entry remains available. |
+| OneDrive | `ONEDRIVE_CLIENT_ID`. Set `ONEDRIVE_LOOPBACK` to `true` for a Linux public client configured for loopback redirects. The default is device code with automatic polling. |
+| Google Drive | Linux uses `GOOGLE_DESKTOP_CLIENT_ID` and `GOOGLE_DESKTOP_CLIENT_SECRET` for the installed desktop client. Android uses the package and signing certificate registered in the same Google project. |
+| MEGA | No build options. The session stays in memory. |
+
+See [provider setup](sync.md#first-connection). Never include account passwords, refresh tokens or confidential web client credentials.
+
 ## Setup
 
 Flutter builds the editor. The native build compiles UDPipe in C++ and the MEGA client in Go.

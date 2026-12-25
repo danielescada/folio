@@ -1,6 +1,14 @@
 # Folio development plan
 
-Draft for discussion after 0.0.3. Version numbers indicate the proposed order of work.
+The six milestones below are implemented in the local 0.0.9 preview. These numbers describe the development sequence. Public releases have their own tags.
+
+[Preview guide](preview.en.md) · [Guia da prévia](preview.pt-BR.md)
+
+### Verification status
+
+- Local checks cover Flutter analysis, both test suites, simulated transfers, a Linux startup with a temporary 0.0.3 library, Android signing continuity and four offline export formats. LibreOffice, EPUBCheck, Calibre and PDF text extraction read a 50,000-word test manuscript.
+- Provider registrations, live-account approval flows, Bluetooth radio transfers, Android installation and in-device keyboard tests still need real devices and accounts. Automatic sync stays off by default.
+- Style checks stay optional. In the bilingual examples, repeated first words in dialogue and ordinary direct observations are negative cases. Deliberate anaphora, emphasis and narrative distance can still trigger suggestions. No extra checks for weak verbs or lexical diversity were enabled.
 
 A writer should be able to draft a chapter offline, continue on another device, revise it, and export the book. Keep the current editor layout, native Flutter text field, Markdown source, and Linux and Android support. Keep English and Brazilian Portuguese at parity.
 

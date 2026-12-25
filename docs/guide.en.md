@@ -2,6 +2,8 @@
 
 [Português](guide.pt-BR.md) · [Home](../README.md) · **Writing** · [Review](review.en.md) · [Sync](sync.md) · [Development](development.en.md)
 
+Testing the local build? See the [0.0.9 preview guide](preview.en.md) for new writing tools, export formats and sync options.
+
 Create a **book** for your story and a **note** for each chapter or scene. Folio saves your work on this device as you type. You can write and revise without an account or an internet connection.
 
 **Already installed?** [Write your first chapter](#your-first-chapter) or [review a draft](review.en.md).

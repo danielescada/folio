@@ -20,6 +20,6 @@ O Fólio é um editor Markdown minimalista para romances, contos e ensaios. Func
 
 ## Continue em outro aparelho
 
-[Sincronize por Bluetooth](docs/sync.pt-BR.md#bluetooth) sem internet ou use [OneDrive, MEGA, Dropbox ou Google Drive](docs/sync.pt-BR.md). A sincronização é manual e abrange toda a biblioteca, inclusive as exclusões.
+[Sincronize por Bluetooth](docs/sync.pt-BR.md#bluetooth) sem internet ou use [OneDrive, MEGA, Dropbox ou Google Drive](docs/sync.pt-BR.md). A sincronização abrange toda a biblioteca, inclusive as exclusões. Por padrão, ela é manual.
 
-[Guia de uso](docs/guide.pt-BR.md) · [Compilação e testes](docs/development.pt-BR.md) · [Licença MIT](LICENSE)
+[Guia de uso](docs/guide.pt-BR.md) · [Prévia da 0.0.9](docs/preview.pt-BR.md) · [Compilação e testes](docs/development.pt-BR.md) · [Licença MIT](LICENSE)

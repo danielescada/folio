@@ -2,6 +2,8 @@
 
 [English](guide.en.md) · [Início](../README.pt-BR.md) · **Escrita** · [Revisão](review.pt-BR.md) · [Sincronização](sync.pt-BR.md) · [Desenvolvimento](development.pt-BR.md)
 
+Está testando a versão local? Veja as novas ferramentas de escrita, exportação e sincronização no [guia da prévia 0.0.9](preview.pt-BR.md).
+
 Crie um **livro** para a sua história e uma **nota** para cada capítulo ou cena. O Fólio salva o texto no aparelho enquanto você escreve. Dá para escrever e revisar sem internet e sem criar uma conta.
 
 **Já instalou?** [Escreva o primeiro capítulo](#seu-primeiro-capítulo) ou [revise um rascunho](review.pt-BR.md).

@@ -20,6 +20,6 @@ Folio is a minimalist Markdown editor for novels, short stories, and essays. It 
 
 ## Switch devices
 
-[Sync over Bluetooth](docs/sync.md#bluetooth) without internet access, or use [OneDrive, MEGA, Dropbox, or Google Drive](docs/sync.md). Sync is manual and covers your whole library, including deletions.
+[Sync over Bluetooth](docs/sync.md#bluetooth) without internet access, or use [OneDrive, MEGA, Dropbox, or Google Drive](docs/sync.md). Sync covers your whole library, including deletions. It is manual by default.
 
-[User guide](docs/guide.en.md) · [Build and test](docs/development.en.md) · [MIT license](LICENSE)
+[User guide](docs/guide.en.md) · [0.0.9 preview](docs/preview.en.md) · [Build and test](docs/development.en.md) · [MIT license](LICENSE)
