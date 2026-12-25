@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:isolate';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 
@@ -13,6 +14,7 @@ part 'classes.dart';
 part 'cliches.dart';
 part 'grammar.dart';
 part 'issues.dart';
+part 'revision.dart';
 part 'pronouns.dart';
 part 'syntax.dart';
 
@@ -28,9 +30,30 @@ final _common = [
   ),
 ];
 
-enum Issue { cliche, filler, passive, loose, misused, illusion, svo }
+enum Issue {
+  cliche,
+  filler,
+  passive,
+  loose,
+  misused,
+  illusion,
+  svo,
+  filter,
+  redundancy,
+  openings,
+}
 
-enum LengthFilter { long, short, longest, shortest, equal, rhythm }
+enum LengthFilter {
+  long,
+  short,
+  longest,
+  shortest,
+  equal,
+  rhythm,
+  longParagraph,
+  shortParagraph,
+  paragraphRhythm,
+}
 
 class Finding {
   final String word;
@@ -82,6 +105,7 @@ Future<List<Finding>> analyzeText(
   int part,
   Library db, {
   Set<WordClass>? classes,
+  bool? portuguese,
   void Function()? onParserError,
   bool Function()? isCurrent,
 }) async {
@@ -91,13 +115,13 @@ Future<List<Finding>> analyzeText(
       ? await _proseInBackground(original)
       : proseText(original);
   if (isCurrent?.call() == false) return [];
-  final pt = db.reviewPt;
+  final pt = portuguese ?? db.reviewPt;
   final groupForms = tool == 1 && db.prefs['groupForms'] == 'yes';
   final useModel =
       tool == 0 ||
       groupForms ||
       tool == 2 ||
-      tool == 4 ||
+      tool == 4 && part < LengthFilter.longParagraph.index ||
       tool == 3 &&
           const {
             Issue.passive,
@@ -132,6 +156,7 @@ Future<List<Finding>> analyzeText(
     pt: pt,
     classes: classes,
     syntax: syntax,
+    scope: db.prefs['repeatScope'] as String? ?? 'chapter',
     hideCommon: db.prefs['hideCommon'] != 'no',
     openings: db.prefs['svoStartOnly'] == 'yes',
   );
@@ -164,6 +189,7 @@ typedef _ReviewRequest = ({
   int part,
   bool pt,
   bool hideCommon,
+  String scope,
   bool openings,
   Set<WordClass>? classes,
   UdDocument? syntax,
@@ -180,6 +206,7 @@ List<Finding> _collectMatches(_ReviewRequest request) {
     :part,
     :pt,
     :hideCommon,
+    :scope,
     :openings,
     :classes,
     :syntax,
@@ -207,29 +234,7 @@ List<Finding> _collectMatches(_ReviewRequest request) {
       }
       return [...corrections.values, ...groups.values];
     case 1:
-      final ignored = _common[pt ? 0 : 1];
-      final groups = <String, Finding>{};
-      final lemmas = syntax == null ? null : _lemmas(syntax, pt);
-      for (final m in words.allMatches(text)) {
-        final token = Token(m);
-        final w = lemmas?[token.range] ?? token.key;
-        if (hideCommon &&
-            (token.key.length < 3 ||
-                ignored.contains(token.key) ||
-                ignored.contains(w)))
-          continue;
-        groups
-            .putIfAbsent(w, () => Finding(w))
-            .ranges
-            .add(TextRange(start: m.start, end: m.end));
-      }
-      final repeats = _byFrequency(
-        groups.values.where((g) => g.ranges.length > 1),
-      );
-      return [
-        for (final (i, g) in repeats.indexed)
-          Finding(g.word, tone: i)..ranges.addAll(g.ranges),
-      ];
+      return _repetitions(text, pt, syntax, hideCommon, scope);
     case 2:
       final selected = classes ?? {WordClass.values[part]};
       if (syntax != null)
@@ -253,7 +258,10 @@ List<Finding> _collectMatches(_ReviewRequest request) {
             : _syntaxIssues(original, syntax, pt, issue, openings: openings),
       );
     case 4:
-      return _lengths(text, pt, LengthFilter.values[part], syntax, original);
+      final filter = LengthFilter.values[part];
+      if (part >= LengthFilter.longParagraph.index)
+        return _paragraphLengths(text, original, filter, pt);
+      return _lengths(text, pt, filter, syntax, original);
     default:
       return [];
   }
@@ -296,6 +304,7 @@ List<Finding> _lengths(
         (i > 0 && lines[i - 1].count == n) ||
             (i + 1 < lines.length && lines[i + 1].count == n),
       LengthFilter.rhythm => rhythm.contains(i),
+      _ => false,
     };
     if (!include) continue;
     final unit = pt

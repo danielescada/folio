@@ -19,6 +19,7 @@ import 'review/review.dart';
 part 'editor/controls.dart';
 part 'editor/find.dart';
 part 'editor/writing.dart';
+part 'editor/book_tools.dart';
 part 'editor/dialogs.dart';
 part 'editor/cloud_icons.dart';
 part 'editor/cloud_dialogs.dart';
@@ -201,6 +202,8 @@ class _DeskState extends State<Desk> {
   late AppLifecycleListener lifecycle;
   late Set<String> folded;
   Timer? autosave, analysis, metrics;
+  String bookReviewKey = '';
+  final bookReviews = <String, _ChapterReview>{};
   int tool = -1, serial = 0;
   final counters = ValueNotifier<(int, ReadingStats?)>((0, null));
   int get wordCount => counters.value.$1;

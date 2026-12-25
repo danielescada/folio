@@ -75,8 +75,9 @@ bool _startsWithSubject(
         !_subjectDeterminers[pt ? 0 : 1].contains(tokens[i].key))
       return false;
   }
-  return !RegExp(r'[,;:]')
-      .hasMatch(text.substring(tokens.first.start, tokens[subject].start));
+  return !RegExp(
+    r'[,;:]',
+  ).hasMatch(text.substring(tokens.first.start, tokens[subject].start));
 }
 
 List<Finding> _issues(
@@ -88,6 +89,16 @@ List<Finding> _issues(
   final grouped = _IssueMatches(text, issue);
   final lang = pt ? 0 : 1;
   switch (issue) {
+    case Issue.filter:
+    case Issue.redundancy:
+      final phrases = issue == Issue.filter ? _filters : _redundancies;
+      final pattern = _pattern(phrases[lang].replaceAll(' ', _phraseSpace));
+      for (final m in pattern.allMatches(text)) {
+        if (_newParagraph.hasMatch(m[0]!)) continue;
+        grouped.add(TextRange(start: m.start, end: m.end));
+      }
+    case Issue.openings:
+      _openings(text, grouped);
     case Issue.cliche:
       for (final range in _clicheMatches(text, pt)) {
         grouped.add(range);
@@ -128,7 +139,8 @@ List<Finding> _issues(
           ? {
               'mais|mas': '“Mais” indica quantidade. “Mas” introduz contraste.',
               'mal|mau': '“Mal” se opõe a “bem” e “mau” a “bom”.',
-              'onde|aonde': 'Use “aonde” quando o verbo de movimento pedir a preposição “a”.',
+              'onde|aonde':
+                  'Use “aonde” quando o verbo de movimento pedir a preposição “a”.',
               'há|a cerca de|acerca de':
                   'Confira se há tempo decorrido, distância ou assunto.',
               'por que|porque|por quê|porquê':
@@ -137,23 +149,31 @@ List<Finding> _issues(
                   '“Trás” indica posição. “Traz” é uma forma de trazer.',
               'a fim|afim':
                   '“A fim de” indica finalidade. “Afim” indica semelhança.',
-              'senão|se não': 'Use “se não” em uma condição e “senão” para uma alternativa.',
-              'concerto|conserto': '“Concerto” é uma apresentação musical. “Conserto” é um reparo.',
+              'senão|se não':
+                  'Use “se não” em uma condição e “senão” para uma alternativa.',
+              'concerto|conserto':
+                  '“Concerto” é uma apresentação musical. “Conserto” é um reparo.',
             }
           : {
               "your|you['’]re":
                   '“Your” indicates possession. “You’re” means “you are”.',
-              "its|it['’]s": '“Its” indicates possession. “It’s” means “it is” or “it has”.',
+              "its|it['’]s":
+                  '“Its” indicates possession. “It’s” means “it is” or “it has”.',
               "there|their|they['’]re":
                   'Check location, possession or “they are”.',
-              "whose|who['’]s": '“Whose” indicates possession. “Who’s” means “who is” or “who has”.',
-              'affect|effect': '“Affect” usually describes a change. “Effect” often names the result.',
+              "whose|who['’]s":
+                  '“Whose” indicates possession. “Who’s” means “who is” or “who has”.',
+              'affect|effect':
+                  '“Affect” usually describes a change. “Effect” often names the result.',
               'then|than': 'Use “then” for time and “than” for comparison.',
-              'loose|lose': '“Loose” usually means not tight. “Lose” means to misplace or fail to win.',
-              'too|two|to': 'Check degree or addition, number, or direction and infinitives.',
+              'loose|lose':
+                  '“Loose” usually means not tight. “Lose” means to misplace or fail to win.',
+              'too|two|to':
+                  'Check degree or addition, number, or direction and infinitives.',
               'accept|except':
                   '“Accept” means to receive. “Except” signals an exclusion.',
-              'lay|lie': '“Lay” takes an object in the present tense. “Lie” can mean to recline.',
+              'lay|lie':
+                  '“Lay” takes an object in the present tense. “Lie” can mean to recline.',
             };
       for (final e in warnings.entries) {
         for (final m in _pattern(

@@ -54,6 +54,27 @@ extension ReviewControls on _DeskState {
         'Subject, verb and object. Use the toolbar filter to check sentence openings only.',
       ),
     ),
+    (
+      t('Filtros de percepção', 'Filter words'),
+      t(
+        'Sugestão opcional. Experimente narrar a percepção diretamente.',
+        'Optional. Try describing what the character perceives directly.',
+      ),
+    ),
+    (
+      t('Redundâncias', 'Redundancies'),
+      t(
+        'Sugestão opcional. A ênfase é intencional?',
+        'Optional. Is the extra emphasis intentional?',
+      ),
+    ),
+    (
+      t('Inícios repetidos', 'Repeated openings'),
+      t(
+        'Sugestão opcional. Três frases seguidas começam com a mesma palavra.',
+        'Optional. Three consecutive sentences start with the same word.',
+      ),
+    ),
   ];
   List<(String, String)> get lengths => [
     (t('Longas', 'Long'), t('30 palavras ou mais.', '30 words or more.')),
@@ -81,6 +102,21 @@ extension ReviewControls on _DeskState {
       t(
         'Três frases seguidas com variação de até duas palavras.',
         'Three sentences in a row differing by at most two words.',
+      ),
+    ),
+    (
+      t('Parágrafos longos', 'Long paragraphs'),
+      t('120 palavras ou mais.', '120 words or more.'),
+    ),
+    (
+      t('Parágrafos curtos', 'Short paragraphs'),
+      t('Até 10 palavras.', 'Up to 10 words.'),
+    ),
+    (
+      t('Ritmo dos parágrafos', 'Paragraph rhythm'),
+      t(
+        'Três parágrafos de tamanho semelhante.',
+        'Three consecutive paragraphs of similar length.',
       ),
     ),
   ];
@@ -138,6 +174,14 @@ extension ReviewControls on _DeskState {
               style: TextStyle(color: p.ink, height: 1.45),
             ),
             const SizedBox(height: 14),
+            if (stats != null && stats.wordCount < 100)
+              Text(
+                t(
+                  'Amostra curta. Abaixo de 100 palavras, uma frase pode mudar bastante o índice.',
+                  'Short sample. Below 100 words, one sentence can shift the score considerably.',
+                ),
+                style: TextStyle(color: p.accent),
+              ),
             if (stats != null) ...[
               Text(
                 [
@@ -235,7 +279,7 @@ extension ReviewControls on _DeskState {
     final stats = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        stat(t('Contagem de palavras', 'Word count'), models, [
+        stat(t('Contagem de palavras', 'Word count'), wordDetails, [
           if (compact) const Icon(Icons.notes, size: 16),
           Text(count, style: style),
         ]),
@@ -379,6 +423,26 @@ extension ReviewControls on _DeskState {
     review();
   }
 
+  Future<void> repeatScope() async {
+    final scope = await menu(
+      t('Distância entre repetições', 'Repetition distance'),
+      [
+        (
+          'chapter',
+          Icons.description_outlined,
+          t('Todo o capítulo', 'Whole chapter'),
+        ),
+        ('paragraph', Icons.notes, t('Mesmo parágrafo', 'Same paragraph')),
+        for (final n in ['50', '100', '250'])
+          (n, Icons.straighten, n + t(' palavras', ' words')),
+      ],
+      selected: db.prefs['repeatScope'] ?? 'chapter',
+    );
+    if (!mounted || scope == null) return;
+    prefer('repeatScope', scope);
+    review();
+  }
+
   Future<void> chooseFilter() async {
     final isIssue = tool == 3;
     final options = isIssue ? problems : lengths;
@@ -448,6 +512,12 @@ extension ReviewControls on _DeskState {
       return Row(
         mainAxisSize: MainAxisSize.min,
         children: [
+          control(
+            Icons.straighten,
+            t('Distância entre repetições', 'Repetition distance'),
+            repeatScope,
+            active: (db.prefs['repeatScope'] ?? 'chapter') != 'chapter',
+          ),
           control(
             hide ? Icons.filter_alt : Icons.filter_alt_off_outlined,
             t('Ocultar palavras comuns', 'Hide common words'),

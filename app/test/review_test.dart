@@ -148,53 +148,50 @@ void main() {
     );
   });
 
-  test(
-    'Agreement and concision in both languages preserve case and offsets',
-    () {
-      final cases = [
-        (
-          'Nós vai. As menina. Um casa. Gatas bonito. Fazem dois anos. Para mim escrever. Subir para cima.',
-          true,
-          [
-            'vamos',
-            'As meninas',
-            'Uma casa',
-            'bonitas',
-            'Faz',
-            'Para eu',
-            'Subir',
-          ],
-        ),
-        (
-          "She go. They is. He don't. A apple. In order to sleep. The boy run. We was.",
-          false,
-          ['goes', 'are', "doesn't", 'An', 'To', 'runs', 'were'],
-        ),
-      ];
-      for (final (text, language, expected) in cases) {
-        final found = grammar(text, language);
-        expect(found.map((f) => f.suggestions.single), expected);
-        for (final f in found) {
-          expect(f.note, isNotNull);
-          expect(f.ranges.single.textInside(text), f.word);
-        }
+  test('Agreement and concision in both languages preserve case and offsets', () {
+    final cases = [
+      (
+        'Nós vai. As menina. Um casa. Gatas bonito. Fazem dois anos. Para mim escrever. Subir para cima.',
+        true,
+        [
+          'vamos',
+          'As meninas',
+          'Uma casa',
+          'bonitas',
+          'Faz',
+          'Para eu',
+          'Subir',
+        ],
+      ),
+      (
+        "She go. They is. He don't. A apple. In order to sleep. The boy run. We was.",
+        false,
+        ['goes', 'are', "doesn't", 'An', 'To', 'runs', 'were'],
+      ),
+    ];
+    for (final (text, language, expected) in cases) {
+      final found = grammar(text, language);
+      expect(found.map((f) => f.suggestions.single), expected);
+      for (final f in found) {
+        expect(f.note, isNotNull);
+        expect(f.ranges.single.textInside(text), f.word);
       }
-      expect(
-        grammar(
-          'Nós vamos. Os livros estão abertos. Elas escrevem cartas. O dia é lindo.',
-          true,
-        ),
-        isEmpty,
-      );
-      expect(
-        grammar(
-          'She goes. We are here. He was right. They read an interesting book.',
-          false,
-        ),
-        isEmpty,
-      );
-    },
-  );
+    }
+    expect(
+      grammar(
+        'Nós vamos. Os livros estão abertos. Elas escrevem cartas. O dia é lindo.',
+        true,
+      ),
+      isEmpty,
+    );
+    expect(
+      grammar(
+        'She goes. We are here. He was right. They read an interesting book.',
+        false,
+      ),
+      isEmpty,
+    );
+  });
 
   test(
     'Spelling includes dictionary results and agreement suggestions',
@@ -305,6 +302,9 @@ void main() {
             'mau',
             'a casa a casa',
             'Maria abriu a porta',
+            'percebeu que',
+            'elo de ligação',
+            'Ela tentou. Ela caiu. Ela voltou',
           ],
         ),
         (
@@ -317,6 +317,9 @@ void main() {
             'their',
             'the\nthe',
             'She reads books',
+            'noticed that',
+            'free gift',
+            'She tried. She fell. She returned',
           ],
         ),
       ]) {
@@ -325,7 +328,10 @@ void main() {
           final found = await analyzeText(text, 3, issue.index, db);
           expect(found, isNotEmpty, reason: text);
           final hit = found.first.ranges.first.textInside(text);
-          if (issue == Issue.loose) {
+          if (issue == Issue.openings) {
+            expect(hit, db.pt ? 'Ela' : 'She');
+            expect(found.first.ranges, hasLength(3));
+          } else if (issue == Issue.loose) {
             expect(hit, db.pt ? 'Isso' : 'This');
           } else {
             expect(hit, cases[issue.index], reason: issue.name);

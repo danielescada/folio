@@ -140,6 +140,12 @@ extension DeskDialogs on _DeskState {
       ('add', Icons.add, t('Nova nota', 'New note')),
       if (db.notes(book['id']).length > 1)
         ('order', Icons.reorder, t('Organizar capítulos', 'Organize chapters')),
+      if (db.notes(book['id']).isNotEmpty)
+        (
+          'review',
+          Icons.manage_search_outlined,
+          t('Revisar livro', 'Review book'),
+        ),
       ('language', Icons.translate, t('Idioma da revisão', 'Review language')),
       (
         'import',
@@ -151,6 +157,8 @@ extension DeskDialogs on _DeskState {
     ]);
     if (!mounted) return;
     switch (option) {
+      case 'review':
+        await reviewBook(book);
       case 'order':
         await chapterOrder(book);
       case 'language':
