@@ -94,7 +94,8 @@ Future<dynamic> _file(String method, Entry args) async {
     if (method == 'export') {
       return _system.invokeMethod<bool>('export', {
         'name': args['name'],
-        'bytes': utf8.encode(args['text']),
+        'bytes': args['bytes'] ?? utf8.encode(args['text']),
+        'mime': args['mime'] ?? 'text/markdown',
       });
     }
     final Map<String, dynamic>? data;
@@ -115,7 +116,10 @@ Future<dynamic> _file(String method, Entry args) async {
   if (path == null || method == 'directory') return path;
   final file = File(path);
   if (method == 'export') {
-    await LocalStore.exportMarkdown(path, args['text']);
+    await LocalStore.exportBytes(
+      path,
+      args['bytes'] ?? utf8.encode(args['text']),
+    );
     return true;
   }
   if (await FileSystemEntity.type(file.path) != FileSystemEntityType.file) {

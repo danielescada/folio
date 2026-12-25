@@ -70,8 +70,9 @@ public final class MainActivity extends FlutterActivity {
             }else{
                 exportBytes=call.argument("bytes");
                 String name=call.argument("name");
+                String mime=call.argument("mime");
                 startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
-                    .addCategory(Intent.CATEGORY_OPENABLE).setType("text/markdown")
+                    .addCategory(Intent.CATEGORY_OPENABLE).setType(mime==null?"text/markdown":mime)
                     .putExtra(Intent.EXTRA_TITLE,name.replace('/','-')),2);
             }
         }catch(Exception e){awaiting=null;exportBytes=null;reply.error(call.method,e.toString(),null);}

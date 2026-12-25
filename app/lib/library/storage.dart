@@ -63,6 +63,8 @@ class LocalStore {
   }
 
   static Future<void> exportMarkdown(String path, String text) =>
+      exportBytes(path, utf8.encode(text));
+  static Future<void> exportBytes(String path, Uint8List bytes) =>
       Isolate.run(() {
         final type = FileSystemEntity.typeSync(path, followLinks: false);
         if (type != FileSystemEntityType.file &&
@@ -70,7 +72,7 @@ class LocalStore {
           throw FileSystemException('Invalid export path', path);
         }
         // Leave the previous export intact until the new file is flushed.
-        _write(File(path), utf8.encode(text));
+        _write(File(path), bytes);
       });
 
   void _ensure(Directory dir) {
@@ -206,6 +208,7 @@ class LocalStore {
         return true;
       }
       final state = _load();
+      if (method == 'backup') return encodeDocument(state);
       if (method == 'cloudState') return {...state, 'device': _device()};
       final marker = _file('markdown.pending');
       final retry = mirror && marker.existsSync();

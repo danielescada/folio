@@ -146,11 +146,7 @@ extension DeskDialogs on _DeskState {
         Icons.file_upload_outlined,
         t('Importar Markdown', 'Import Markdown'),
       ),
-      (
-        'export',
-        Icons.file_download_outlined,
-        t('Exportar livro', 'Export book'),
-      ),
+      ('export', Icons.file_download_outlined, t('Exportar…', 'Export…')),
       ('archive', Icons.archive_outlined, t('Arquivar livro', 'Archive book')),
     ]);
     if (!mounted) return;
@@ -189,11 +185,7 @@ extension DeskDialogs on _DeskState {
         Icons.file_upload_outlined,
         t('Importar Markdown', 'Import Markdown'),
       ),
-      (
-        'export',
-        Icons.file_download_outlined,
-        t('Exportar Markdown', 'Export Markdown'),
-      ),
+      ('export', Icons.file_download_outlined, t('Exportar…', 'Export…')),
       ('archive', Icons.archive_outlined, t('Arquivar nota', 'Archive note')),
     ]);
     if (!mounted) return;
@@ -248,25 +240,55 @@ extension DeskDialogs on _DeskState {
   }
 
   Future<void> export(Entry row) async {
+    final whole = row['book'] == 'root';
+    final book = whole ? row : db.book;
+    final rows = whole ? db.notes(row['id']).toList() : [row];
+    if (rows.isEmpty) {
+      message(
+        t(
+          'Este livro não tem notas ativas para exportar.',
+          'This book has no active notes to export.',
+        ),
+      );
+      return;
+    }
+    final key = whole ? 'bookFormat' : 'noteFormat';
+    final kind = await menu(
+      whole
+          ? t('Exportar livro', 'Export book')
+          : t('Exportar nota', 'Export note'),
+      [
+        for (final format in OutputFormat.values)
+          (format.name, Icons.description_outlined, format.label),
+      ],
+      selected: db.prefs[key] ?? 'md',
+    );
+    if (kind == null || !mounted) return;
+    final format = OutputFormat.values.byName(kind);
     try {
-      final text = row['book'] == 'root'
-          ? db.notes(row['id']).map(db.markdown).join('\n\n---\n\n')
-          : db.markdown(row);
-      if (text.isEmpty) {
-        message(
-          t(
-            'Este livro não tem notas ativas para exportar.',
-            'This book has no active notes to export.',
-          ),
+      final name = db
+          .exportName(row)
+          .replaceFirst(RegExp(r'\.md$'), '.' + kind);
+      final Entry args = {'name': name, 'mime': format.mime};
+      if (format == OutputFormat.md) {
+        args['text'] = rows.map(db.markdown).join('\n\n---\n\n');
+      } else {
+        args['bytes'] = await generateBook(
+          format,
+          db.title(row),
+          db.portuguese(book) ? 'pt-BR' : 'en-US',
+          [
+            for (final r in rows)
+              (title: db.title(r), text: r['body'] as String),
+          ],
         );
-        return;
       }
-      final result = await db.backend('export', {
-        'name': db.exportName(row),
-        'text': text,
-      });
-      if (result == true)
-        message(t('Markdown exportado.', 'Markdown exported.'));
+      if (!mounted) return;
+      final result = await db.backend('export', args);
+      if (result == true && mounted) {
+        prefer(key, kind);
+        message(format.label + t(' exportado.', ' exported.'));
+      }
     } catch (_) {
       message(
         t(
@@ -964,7 +986,7 @@ extension DeskDialogs on _DeskState {
     }
   }
 
-  Future<void> pickSync() async {
+  Future<void> pickSync({bool useLast = false}) async {
     final last = syncService;
     final folder = db.prefs['syncKind'] == 'folder';
     final conflicts = [
@@ -972,56 +994,59 @@ extension DeskDialogs on _DeskState {
         for (final row in db.notes(book['id']))
           if ((row['id'] as String).startsWith('c-')) row,
     ];
-    final choice = await menu(
-      t('Sincronizar', 'Sync'),
-      [
-        if (last != null) ...[
-          (
-            'now',
-            Icons.sync,
-            t('Sincronizar agora', 'Sync now') + ' · ' + last,
-          ),
-          if (!folder)
-            (
-              'auto',
-              automatic
-                  ? Icons.check_box_outlined
-                  : Icons.check_box_outline_blank,
+    final choice = useLast && last != null
+        ? 'now'
+        : await menu(
+            t('Sincronizar', 'Sync'),
+            [
+              if (last != null) ...[
+                (
+                  'now',
+                  Icons.sync,
+                  t('Sincronizar agora', 'Sync now') + ' · ' + last,
+                ),
+                if (!folder)
+                  (
+                    'auto',
+                    automatic
+                        ? Icons.check_box_outlined
+                        : Icons.check_box_outline_blank,
+                    t(
+                      'Automática ao abrir e após pausas',
+                      'Automatic on open and after pauses',
+                    ),
+                  ),
+                (
+                  'manage',
+                  Icons.settings_outlined,
+                  t('Alterar conexão', 'Change connection'),
+                ),
+                ('disconnect', Icons.link_off, t('Desconectar', 'Disconnect')),
+              ],
+              if (conflicts.isNotEmpty)
+                (
+                  'conflicts',
+                  Icons.difference_outlined,
+                  t('Revisar cópias', 'Review copies'),
+                ),
+              ('bt', Icons.bluetooth, 'Bluetooth'),
+              for (final name in providers) (name, Icons.cloud_outlined, name),
+            ],
+            description: [
+              if (last != null)
+                (folder ? t('Pasta', 'Folder') : t('Nuvem', 'Cloud')) +
+                    ' · ' +
+                    (db.prefs['syncTime'] ?? ''),
+              if (last != null &&
+                  (db.dirty || db.version != db.prefs['syncVersion']))
+                t('Alterações locais pendentes', 'Local changes pending'),
+              if (syncNotice != null) syncNotice!,
               t(
-                'Automática ao abrir e após pausas',
-                'Automatic on open and after pauses',
+                'A troca inclui livros, notas arquivadas e exclusões.',
+                'Sync includes books, archived notes and deletions.',
               ),
-            ),
-          (
-            'manage',
-            Icons.settings_outlined,
-            t('Alterar conexão', 'Change connection'),
-          ),
-          ('disconnect', Icons.link_off, t('Desconectar', 'Disconnect')),
-        ],
-        if (conflicts.isNotEmpty)
-          (
-            'conflicts',
-            Icons.difference_outlined,
-            t('Revisar cópias', 'Review copies'),
-          ),
-        ('bt', Icons.bluetooth, 'Bluetooth'),
-        for (final name in providers) (name, Icons.cloud_outlined, name),
-      ],
-      description: [
-        if (last != null)
-          (folder ? t('Pasta', 'Folder') : t('Nuvem', 'Cloud')) +
-              ' · ' +
-              (db.prefs['syncTime'] ?? ''),
-        if (last != null && (db.dirty || db.version != db.prefs['syncVersion']))
-          t('Alterações locais pendentes', 'Local changes pending'),
-        if (syncNotice != null) syncNotice!,
-        t(
-          'A troca inclui livros, notas arquivadas e exclusões.',
-          'Sync includes books, archived notes and deletions.',
-        ),
-      ].join('\n'),
-    );
+            ].join('\n'),
+          );
     if (choice == null || !mounted) return;
     if (choice == 'conflicts') {
       final id = await menu(t('Revisar cópias', 'Review copies'), [
@@ -1133,6 +1158,12 @@ extension DeskDialogs on _DeskState {
           fields['folder'] = folder;
         }
         if (choice != 'now') {
+          final changing =
+              last != null &&
+              (last != service ||
+                  direct == folder ||
+                  custom ||
+                  action == 'directory');
           final ok = await menu(
             service,
             [
@@ -1141,14 +1172,29 @@ extension DeskDialogs on _DeskState {
                 Icons.sync,
                 t('Confirmar e sincronizar', 'Confirm and sync'),
               ),
+              if (changing)
+                (
+                  'backup',
+                  Icons.save_alt,
+                  t(
+                    'Salvar cópia local antes de sincronizar',
+                    'Save a local copy before syncing',
+                  ),
+                ),
+              if (changing &&
+                  (db.dirty || db.version != db.prefs['syncVersion']))
+                (
+                  'previous',
+                  Icons.sync,
+                  t(
+                    'Sincronizar destino anterior primeiro',
+                    'Sync previous destination first',
+                  ),
+                ),
             ],
             description: [
               if (!direct) fields['folder'] as String,
-              if (last != null &&
-                  (last != service ||
-                      direct == folder ||
-                      custom ||
-                      action == 'directory'))
+              if (changing)
                 t(
                   'Ao trocar de destino, faça uma cópia antes. Uma nova conexão pode usar outra pasta.',
                   'Back up before switching. A new connection may use a different folder.',
@@ -1160,6 +1206,21 @@ extension DeskDialogs on _DeskState {
             ].join('\n'),
           );
           if (!mounted || ok == null) return;
+          if (ok == 'previous') {
+            await pickSync(useLast: true);
+            return;
+          }
+          if (ok == 'backup') {
+            if (!await save() || !mounted) return;
+            final snapshot = await db.backend('backup', {});
+            if (!mounted) return;
+            final result = await db.backend('export', {
+              'bytes': snapshot,
+              'name': 'Folio-library.json',
+              'mime': 'application/json',
+            });
+            if (!mounted || result != true) return;
+          }
           if (automatic && (custom || last != service || direct == folder))
             prefer('syncAuto', '');
         }

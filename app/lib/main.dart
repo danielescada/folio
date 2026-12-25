@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'library/library.dart';
+import 'export/publication.dart';
 import 'sync/authorization.dart';
 import 'sync/cloud.dart';
 import 'sync/wire.dart' show PeerWait, SyncCancelled;

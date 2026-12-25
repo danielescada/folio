@@ -1,7 +1,7 @@
 name: writer
 description: Fólio, editor Markdown para escrita criativa
 publish_to: none
-version: 0.0.5+15
+version: 0.0.6+16
 environment:
   sdk: ">=3.10.0 <4.0.0"
 dependencies:
@@ -12,9 +12,11 @@ dependencies:
     sdk: flutter
   dbus: ^0.8.1
   ffi: ^2.2.0
+  archive: ^4.7.1
   crypto: ^3.0.7
   characters: ^1.4.1
 dev_dependencies:
+  xml: ^7.2.0
   flutter_test:
     sdk: flutter
 flutter:

@@ -1,6 +1,7 @@
 #include "my_application.h"
 
 #include <flutter_linux/flutter_linux.h>
+#include <cstring>
 
 #include "flutter/generated_plugin_registrant.h"
 
@@ -26,7 +27,16 @@ static void select_path(FlMethodChannel*, FlMethodCall* call, gpointer user_data
       "Fólio", GTK_WINDOW(user_data), action, nullptr, nullptr);
   GtkFileChooser* chooser = GTK_FILE_CHOOSER(dialog);
   if (save) {
-    gtk_file_chooser_set_current_name(chooser, fl_value_get_string(fl_method_call_get_args(call)));
+    const char* name = fl_value_get_string(fl_method_call_get_args(call));
+    gtk_file_chooser_set_current_name(chooser, name);
+    const char* extension = std::strrchr(name, '.');
+    if (extension && extension[1]) {
+      GtkFileFilter* filter = gtk_file_filter_new();
+      g_autofree gchar* pattern = g_strconcat("*", extension, nullptr);
+      gtk_file_filter_set_name(filter, pattern);
+      gtk_file_filter_add_pattern(filter, pattern);
+      gtk_file_chooser_add_filter(chooser, filter);
+    }
     gtk_file_chooser_set_do_overwrite_confirmation(chooser, TRUE);
   }
   gtk_native_dialog_set_modal(GTK_NATIVE_DIALOG(dialog), TRUE);
