@@ -37,7 +37,7 @@ final class CloudAccess {
         }catch(Exception e){reply.error("browser","Browser unavailable",null);}
     }
 
-    void authorize(Result reply) {
+    void authorize(Result reply, boolean silent) {
         if(pending!=null){reply.error("busy","Authorization pending",null);return;}
         pending=reply;
         try {
@@ -48,6 +48,7 @@ final class CloudAccess {
                 .addOnSuccessListener(result->{
                     try {
                         if(result.hasResolution()){
+                            if(silent){complete(null);return;}
                             activity.startIntentSenderForResult(result.getPendingIntent().getIntentSender(),
                                 GOOGLE_REQUEST,null,0,0,0);
                         }else complete(result.getAccessToken());

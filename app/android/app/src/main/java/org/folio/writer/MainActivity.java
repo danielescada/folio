@@ -47,7 +47,7 @@ public final class MainActivity extends FlutterActivity {
         }
         if(call.method.equals("accept"))stopWaiting=false;
         if(call.method.equals("browser")){cloud.browser((String)call.arguments,reply);return;}
-        if(call.method.equals("googleDrive")){cloud.authorize(reply);return;}
+        if(call.method.equals("googleDrive")){cloud.authorize(reply, Boolean.TRUE.equals(call.arguments));return;}
         if(call.method.equals("cloudSecret")){
             submit(reply,()->cloud.secret(call.argument("op"),call.argument("service"),call.argument("text")));
             return;

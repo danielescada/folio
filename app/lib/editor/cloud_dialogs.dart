@@ -12,7 +12,7 @@ extension CloudDialogs on _DeskState {
           t('Sincronizar diretamente', 'Sync directly'),
         ),
         if (Platform.isLinux) ...[
-          if (previous != null)
+          if (previous != null && previous != '')
             (
               'sync',
               Icons.sync,
@@ -24,8 +24,15 @@ extension CloudDialogs on _DeskState {
             t('Selecionar pasta e sincronizar', 'Choose folder and sync'),
           ),
         ],
-        if (service != mega && !(service == drive && Platform.isAndroid) ||
-            service == mega && megaSession)
+        if (service != mega && !(service == drive && Platform.isAndroid))
+          (
+            'advanced',
+            Icons.tune,
+            t('Cadastro personalizado', 'Custom registration'),
+          ),
+        if (service != mega ||
+            megaSession ||
+            db.prefs['syncService'] == service)
           (
             'forget',
             Icons.link_off,
@@ -37,7 +44,7 @@ extension CloudDialogs on _DeskState {
             'A opção direta usa a internet e envia todos os livros e itens arquivados à conta autorizada.',
             'Direct sync connects to the internet and sends all books and archived items to the authorized account.',
           ) +
-          (previous == null ? '' : '\n$previous'),
+          (previous == null || previous == '' ? '' : '\n$previous'),
     );
   }
 
@@ -54,9 +61,13 @@ extension CloudDialogs on _DeskState {
     if (service == mega) {
       await megaCall({'Op': 'forget'});
       megaSession = false;
-    } else {
+    } else if (!(service == drive && Platform.isAndroid)) {
       await grants.forget(service);
     }
+    if (db.prefs['syncService'] == service) {
+      clearDestination();
+    }
+    prefer(service, '');
     message(
       t(
         'Conexão removida deste aparelho.',
@@ -141,9 +152,14 @@ extension CloudDialogs on _DeskState {
     );
   }
 
-  Future<CloudFiles?> connectCloud(String service) async {
+  Future<CloudFiles?> connectCloud(
+    String service, {
+    bool silent = false,
+    bool custom = false,
+  }) async {
     if (service == mega) {
       if (megaSession) return MegaCloud({});
+      if (silent) throw const CloudFailure('auth');
       final login = await cloudFields(
         mega,
         t(
@@ -167,9 +183,9 @@ extension CloudDialogs on _DeskState {
       });
     }
     if (service == drive && Platform.isAndroid) {
-      return RestCloud(drive, await googleAndroid());
+      return RestCloud(drive, await googleAndroid(silent: silent));
     }
-    final saved = await grants.read(service);
+    final saved = custom ? null : await grants.read(service);
     if (!mounted) return null;
     if (saved != null) {
       try {
@@ -177,17 +193,28 @@ extension CloudDialogs on _DeskState {
         final tokens = await client.refresh(saved['refresh']);
         return await _finishAuth(client, tokens, previous: saved['refresh']);
       } on CloudFailure catch (e) {
-        if (e.code != 'auth' && e.code != 'client') rethrow;
+        if (silent || e.code != 'auth' && e.code != 'client') rethrow;
         if (!mounted) return null;
       }
     }
 
-    String id = switch (service) {
-      dropbox => const String.fromEnvironment('DROPBOX_APP_KEY'),
-      oneDrive => const String.fromEnvironment('ONEDRIVE_CLIENT_ID'),
-      _ => '',
-    };
-    String? secret;
+    if (silent) throw const CloudFailure('auth');
+    String id = custom
+        ? ''
+        : saved?['id'] ??
+              switch (service) {
+                dropbox => const String.fromEnvironment('DROPBOX_APP_KEY'),
+                oneDrive => const String.fromEnvironment('ONEDRIVE_CLIENT_ID'),
+                drive => const String.fromEnvironment(
+                  'GOOGLE_DESKTOP_CLIENT_ID',
+                ),
+                _ => '',
+              };
+    String? secret =
+        saved?['secret'] ??
+        const String.fromEnvironment('GOOGLE_DESKTOP_CLIENT_SECRET');
+    if (service != drive) secret = null;
+    if (service == drive && secret!.isEmpty) id = '';
     if (id.isEmpty) {
       final info = switch (service) {
         dropbox => t(
@@ -212,6 +239,30 @@ extension CloudDialogs on _DeskState {
       if (service == drive) secret = fields.last.trim();
     }
     final client = OAuth(service, id, secret: secret);
+    const dropPort = int.fromEnvironment('DROPBOX_LOOPBACK_PORT');
+    const microsoftRedirect = bool.fromEnvironment('ONEDRIVE_LOOPBACK');
+    if (Platform.isLinux &&
+        !custom &&
+        saved == null &&
+        (service == dropbox && dropPort > 0 ||
+            service == oneDrive && microsoftRedirect)) {
+      final stop = Completer<void>();
+      cancelLogin = stop;
+      refresh();
+      try {
+        final result = await client.desktopLogin(
+          stop.future,
+          port: service == dropbox ? dropPort : 0,
+        );
+        if (result == null) return null;
+        return await _finishAuth(client, result);
+      } on SocketException {
+        // Keep the manual flow if the registered port is unavailable.
+      } finally {
+        cancelLogin = null;
+        refresh();
+      }
+    }
     late final Entry? tokens;
     if (service == dropbox) {
       await launchLogin(client.loginUrl());
@@ -235,60 +286,53 @@ extension CloudDialogs on _DeskState {
       final until = DateTime.now().add(
         Duration(seconds: challenge['expires_in']),
       );
-      var opened = false;
-      var next = DateTime.now().add(Duration(seconds: interval));
-      while (mounted) {
-        final choice = await menu(
-          oneDrive,
-          [
-            (
-              'open',
-              Icons.open_in_browser,
-              t('Abrir Microsoft', 'Open Microsoft'),
-            ),
-            if (opened)
-              (
-                'ok',
-                Icons.check,
-                t('Já autorizei. Sincronizar', 'Authorized. Sync now'),
-              ),
-          ],
-          description:
-              t(
-                'Insira este código no site da Microsoft e volte ao Fólio.',
-                'Enter this code on the Microsoft website and return to Fólio.',
-              ) +
-              '\n\n' +
-              challenge['user_code'] +
-              '\n' +
-              url.toString(),
-        );
-        if (choice == null || !mounted) return null;
-        if (DateTime.now().isAfter(until)) throw const CloudFailure('auth');
-        if (choice == 'open') {
-          await launchLogin(url);
-          opened = true;
-          continue;
+      final open = await menu(oneDrive, [
+        (
+          'open',
+          Icons.open_in_browser,
+          t('Copiar código e abrir Microsoft', 'Copy code and open Microsoft'),
+        ),
+      ], description: challenge['user_code'] + '\n' + url.toString());
+      if (open == null || !mounted) return null;
+      await Clipboard.setData(ClipboardData(text: challenge['user_code']));
+      await launchLogin(url);
+      final stop = Completer<void>();
+      cancelLogin = stop;
+      refresh();
+      var seconds = interval.clamp(1, 60);
+      try {
+        while (mounted && !stop.isCompleted && DateTime.now().isBefore(until)) {
+          await Future.any([
+            stop.future,
+            Future<void>.delayed(Duration(seconds: seconds)),
+          ]);
+          if (!mounted || stop.isCompleted) return null;
+          try {
+            final grant = await client.microsoftFinish(
+              challenge['device_code'],
+            );
+            if (!mounted || stop.isCompleted) return null;
+            return await _finishAuth(client, grant);
+          } on CloudFailure catch (e) {
+            if (e.code == 'slow') {
+              seconds += 5;
+            } else if (e.code != 'pending') {
+              rethrow;
+            }
+          }
         }
-        final delay = next.difference(DateTime.now());
-        if (!delay.isNegative) await Future<void>.delayed(delay);
-        try {
-          return await _finishAuth(
-            client,
-            await client.microsoftFinish(challenge['device_code']),
-          );
-        } on CloudFailure catch (e) {
-          if (e.code != 'pending') rethrow;
-          next = DateTime.now().add(Duration(seconds: interval + 5));
-        }
+        if (stop.isCompleted) return null;
+        throw const CloudFailure('auth');
+      } finally {
+        cancelLogin = null;
+        refresh();
       }
-      return null;
     } else {
       final cancel = Completer<void>();
       cancelLogin = cancel;
       refresh();
       try {
-        tokens = await client.googleDesktop(cancel.future);
+        tokens = await client.desktopLogin(cancel.future);
       } finally {
         cancelLogin = null;
         refresh();

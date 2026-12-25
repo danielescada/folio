@@ -205,6 +205,10 @@ class _DeskState extends State<Desk> {
   Set<WordClass> classes = WordClass.values.toSet();
   String? isolated;
   bool parserUnavailable = false;
+  Timer? syncTimer;
+  bool autoRunning = false, choosingSync = false;
+  int syncRetries = 0;
+  String? syncNotice;
   bool bluetoothBusy = false, megaSession = false;
   PeerWait? peerWait;
   final grants = GrantStore();
@@ -236,8 +240,10 @@ class _DeskState extends State<Desk> {
         );
       }
       checkMirror();
+      planSync();
     });
     lifecycle = AppLifecycleListener(
+      onResume: () => planSync(),
       onInactive: () => save(),
       onPause: () => save(),
       onExitRequested: () async {
@@ -289,6 +295,7 @@ class _DeskState extends State<Desk> {
   void dispose() {
     if (cancelLogin?.isCompleted == false) cancelLogin!.complete();
     peerWait?.cancel();
+    syncTimer?.cancel();
     lifecycle.dispose();
     counters.dispose();
     resultScroll.dispose();
@@ -417,6 +424,7 @@ class _DeskState extends State<Desk> {
 
   void schedule({bool refreshDesk = true}) {
     autosave?.cancel();
+    if (db.dirty) planSync();
     autosave = Timer(const Duration(milliseconds: 450), save);
     if (refreshDesk) refresh();
   }

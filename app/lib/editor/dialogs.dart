@@ -803,20 +803,235 @@ extension DeskDialogs on _DeskState {
     open(db.current);
   }
 
+  String? get syncService => providers.contains(db.prefs['syncService'])
+      ? db.prefs['syncService']
+      : null;
+  bool get automatic =>
+      syncService != null &&
+      db.prefs['syncAuto'] == syncService &&
+      db.prefs['syncKind'] == 'direct';
+
+  void clearDestination() {
+    syncTimer?.cancel();
+    for (final key in [
+      'syncAuto',
+      'syncService',
+      'syncVersion',
+      'syncTime',
+      'syncKind',
+    ]) {
+      prefer(key, '');
+    }
+    syncNotice = null;
+  }
+
+  void synced(String service, bool direct) {
+    final kind = direct ? 'direct' : 'folder';
+    if (service != syncService || kind != db.prefs['syncKind'])
+      prefer('syncAuto', '');
+    prefer('syncService', service);
+    prefer('syncKind', kind);
+    prefer('syncVersion', db.version);
+    prefer('syncTime', DateTime.now().toLocal().toString().substring(0, 16));
+    syncRetries = 0;
+    syncNotice = null;
+    if (db.newConflicts > 0) {
+      prefer('syncAuto', '');
+      syncNotice = t(
+        'Há cópias em conflito. Revise antes de reativar a sincronização automática.',
+        'Conflicting copies. Review before enabling automatic sync again.',
+      );
+    }
+  }
+
+  void planSync({int seconds = 10}) {
+    syncTimer?.cancel();
+    if (automatic) syncTimer = Timer(Duration(seconds: seconds), automaticSync);
+  }
+
+  bool get readyForExchange =>
+      mounted &&
+      !busy &&
+      !choosingSync &&
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+      ModalRoute.of(context)?.isCurrent == true &&
+      body.value.composing.isCollapsed;
+
+  Future<void> automaticSync() async {
+    if (!mounted || !automatic || autoRunning) return;
+    if (!readyForExchange) {
+      if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed)
+        planSync();
+      return;
+    }
+    final service = syncService!;
+    autoRunning = true;
+    try {
+      await db.save();
+      if (!mounted || db.dirty) {
+        if (mounted) planSync();
+        return;
+      }
+      final version = db.version;
+      final remote = await connectCloud(service, silent: true);
+      if (!mounted || remote == null) return;
+      final snapshot = await db.backend('cloudState', {});
+      if (snapshot['version'] != version) {
+        planSync();
+        return;
+      }
+      // A slow network must never hold the local save queue.
+      final rows = await exchangeCloud(
+        remote,
+        List<Entry>.from(snapshot['items']),
+        snapshot['device'],
+      );
+      if (!mounted) return;
+      if (!readyForExchange ||
+          !automatic ||
+          db.dirty ||
+          db.version != version) {
+        planSync();
+        return;
+      }
+      final confirmed = await db.sync('received', {
+        'items': rows,
+      }, expectedVersion: version);
+      if (!mounted) return;
+      if (confirmed || db.current != _attached) open(db.current);
+      if (confirmed) {
+        synced(service, true);
+        if (db.newConflicts > 0) message(syncNotice!);
+      } else {
+        planSync();
+      }
+    } catch (error) {
+      if (!mounted) return;
+      final transient =
+          error is SocketException ||
+          error is TimeoutException ||
+          error is HttpException ||
+          error is CloudFailure &&
+              ['network', 'limit', 'rate', 'server'].contains(error.code);
+      syncNotice = cloudError(error);
+      if (transient && syncRetries < 4) {
+        planSync(seconds: 30 << syncRetries++);
+      } else {
+        prefer('syncAuto', '');
+        syncNotice =
+            t('Sincronização automática pausada. ', 'Automatic sync paused. ') +
+            syncNotice!;
+        message(syncNotice!);
+      }
+    } finally {
+      autoRunning = false;
+      if (mounted && db.dirty) planSync();
+    }
+  }
+
   Future<void> syncMenu() async {
-    final service = await menu(
+    if (autoRunning) {
+      message(t('Sincronizando…', 'Sync in progress…'));
+      return;
+    }
+    if (choosingSync || busy) return;
+    choosingSync = true;
+    try {
+      await pickSync();
+    } finally {
+      choosingSync = false;
+    }
+  }
+
+  Future<void> pickSync() async {
+    final last = syncService;
+    final folder = db.prefs['syncKind'] == 'folder';
+    final conflicts = [
+      for (final book in db.books)
+        for (final row in db.notes(book['id']))
+          if ((row['id'] as String).startsWith('c-')) row,
+    ];
+    final choice = await menu(
       t('Sincronizar', 'Sync'),
       [
+        if (last != null) ...[
+          (
+            'now',
+            Icons.sync,
+            t('Sincronizar agora', 'Sync now') + ' · ' + last,
+          ),
+          if (!folder)
+            (
+              'auto',
+              automatic
+                  ? Icons.check_box_outlined
+                  : Icons.check_box_outline_blank,
+              t(
+                'Automática ao abrir e após pausas',
+                'Automatic on open and after pauses',
+              ),
+            ),
+          (
+            'manage',
+            Icons.settings_outlined,
+            t('Alterar conexão', 'Change connection'),
+          ),
+          ('disconnect', Icons.link_off, t('Desconectar', 'Disconnect')),
+        ],
+        if (conflicts.isNotEmpty)
+          (
+            'conflicts',
+            Icons.difference_outlined,
+            t('Revisar cópias', 'Review copies'),
+          ),
         ('bt', Icons.bluetooth, 'Bluetooth'),
         for (final name in providers) (name, Icons.cloud_outlined, name),
       ],
-      description: t(
-        'A troca inclui todos os livros e as notas arquivadas. Use apenas aparelhos e pastas de confiança.',
-        'Sync includes all books and archived notes. Use trusted devices and folders only.',
-      ),
+      description: [
+        if (last != null)
+          (folder ? t('Pasta', 'Folder') : t('Nuvem', 'Cloud')) +
+              ' · ' +
+              (db.prefs['syncTime'] ?? ''),
+        if (last != null && (db.dirty || db.version != db.prefs['syncVersion']))
+          t('Alterações locais pendentes', 'Local changes pending'),
+        if (syncNotice != null) syncNotice!,
+        t(
+          'A troca inclui livros, notas arquivadas e exclusões.',
+          'Sync includes books, archived notes and deletions.',
+        ),
+      ].join('\n'),
     );
-    if (service == null || !mounted) return;
-    var direct = false;
+    if (choice == null || !mounted) return;
+    if (choice == 'conflicts') {
+      final id = await menu(t('Revisar cópias', 'Review copies'), [
+        for (final r in conflicts)
+          (r['id'] as String, Icons.description_outlined, db.title(r)),
+      ]);
+      if (id != null && mounted)
+        open(conflicts.firstWhere((e) => e['id'] == id));
+      return;
+    }
+    if (choice == 'disconnect') {
+      try {
+        await forgetAccount(last!);
+      } catch (e) {
+        message(cloudError(e));
+      }
+      return;
+    }
+    if (choice == 'auto') {
+      prefer('syncAuto', automatic ? '' : last!);
+      syncRetries = 0;
+      planSync();
+      message(
+        automatic
+            ? t('Sincronização automática ativada.', 'Automatic sync enabled.')
+            : t('Sincronização manual.', 'Manual sync.'),
+      );
+      return;
+    }
+    final service = choice == 'now' || choice == 'manage' ? last! : choice;
+    var direct = false, custom = false;
     try {
       final Entry fields = {};
       if (service == 'bt') {
@@ -879,20 +1094,53 @@ extension DeskDialogs on _DeskState {
           'android': mode == 'android',
         });
       } else {
-        final choice = await cloudMenu(service);
-        if (choice == null || !mounted) return;
-        if (choice == 'forget') {
+        final action = choice == 'now'
+            ? (folder ? 'sync' : 'direct')
+            : await cloudMenu(service);
+        if (action == null || !mounted) return;
+        if (action == 'forget') {
           await forgetAccount(service);
           return;
         }
-        direct = choice == 'direct';
+        custom = action == 'advanced';
+        direct = action == 'direct' || custom;
         if (!direct) {
-          final folder = choice == 'sync'
+          final folder = action == 'sync'
               ? db.prefs[service]
               : await db.backend('directory', {});
           if (!mounted || folder == null) return;
           fields['folder'] = folder;
-          prefer(service, folder);
+        }
+        if (choice != 'now') {
+          final ok = await menu(
+            service,
+            [
+              (
+                'yes',
+                Icons.sync,
+                t('Confirmar e sincronizar', 'Confirm and sync'),
+              ),
+            ],
+            description: [
+              if (!direct) fields['folder'] as String,
+              if (last != null &&
+                  (last != service ||
+                      direct == folder ||
+                      custom ||
+                      action == 'directory'))
+                t(
+                  'Ao trocar de destino, faça uma cópia antes. Uma nova conexão pode usar outra pasta.',
+                  'Back up before switching. A new connection may use a different folder.',
+                ),
+              t(
+                'Todos os livros, itens arquivados e exclusões serão sincronizados.',
+                'All books, archived items and deletions will sync.',
+              ),
+            ].join('\n'),
+          );
+          if (!mounted || ok == null) return;
+          if (automatic && (custom || last != service || direct == folder))
+            prefer('syncAuto', '');
         }
       }
       if (scaffold.currentState!.isDrawerOpen)
@@ -903,7 +1151,7 @@ extension DeskDialogs on _DeskState {
       refresh();
       if (!await save() || !mounted) return;
       if (direct) {
-        final client = await connectCloud(service);
+        final client = await connectCloud(service, custom: custom);
         if (!mounted || client == null) return;
         fields['remote'] = client;
       }
@@ -917,6 +1165,11 @@ extension DeskDialogs on _DeskState {
       );
       if (!mounted) return;
       if (direct && service == mega) megaSession = true;
+      if (db.newConflicts > 0 && automatic) prefer('syncAuto', '');
+      if (service != 'bt' && confirmed) {
+        if (!direct) prefer(service, fields['folder']);
+        synced(service, direct);
+      }
       open(db.current);
       final status = confirmed
           ? t('Sincronização concluída.', 'Sync complete.')
@@ -949,6 +1202,9 @@ extension DeskDialogs on _DeskState {
           megaSession = true;
         }
       }
+      syncNotice = direct
+          ? cloudError(e)
+          : t('Última tentativa falhou.', 'Last attempt failed.');
       message(
         direct || e is CloudFailure
             ? cloudError(e)

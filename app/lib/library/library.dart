@@ -230,7 +230,15 @@ class Library {
     }
   }
 
-  Future<bool> sync(String route, Entry parameters) => _enqueue(() async {
+  // Run network I/O outside the save queue. Only apply a remote snapshot
+  // against the revision it was based on, never across a new local edit.
+  Future<bool> sync(
+    String route,
+    Entry parameters, {
+    String? expectedVersion,
+  }) => _enqueue(() async {
+    if (expectedVersion != null && (dirty || expectedVersion != version))
+      return false;
     await _flush();
     final known = {for (final row in items) row['id']};
     final data = await backend(route, {...parameters, 'version': version});

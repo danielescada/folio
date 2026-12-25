@@ -46,6 +46,7 @@ void main() {
         pt ? 'Sincronizar' : 'Sync',
         'Dropbox',
         pt ? 'Usar pasta anterior' : 'Use previous folder',
+        pt ? 'Confirmar e sincronizar' : 'Confirm and sync',
       ]) {
         await t.tap(find.text(label));
         await t.pumpAndSettle();

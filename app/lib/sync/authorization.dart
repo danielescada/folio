@@ -38,9 +38,9 @@ Future<void> launchLogin(Uri uri) async {
   }
 }
 
-Future<String> googleAndroid() async {
+Future<String> googleAndroid({bool silent = false}) async {
   try {
-    final access = await _system.invokeMethod<String>('googleDrive');
+    final access = await _system.invokeMethod<String>('googleDrive', silent);
     if (access != null && access.isNotEmpty) return access;
   } on PlatformException {
     throw const CloudFailure('google');
@@ -151,16 +151,24 @@ class OAuth {
     _ => throw const CloudFailure('invalid'),
   };
   Uri loginUrl({String? redirect}) => Uri.https(
-    provider == drive ? 'accounts.google.com' : 'www.dropbox.com',
-    provider == drive ? '/o/oauth2/v2/auth' : '/oauth2/authorize',
+    switch (provider) {
+      drive => 'accounts.google.com',
+      oneDrive => _msHost,
+      _ => 'www.dropbox.com',
+    },
+    switch (provider) {
+      drive => '/o/oauth2/v2/auth',
+      oneDrive => _msEndpoint + 'authorize',
+      _ => '/oauth2/authorize',
+    },
     {
       'client_id': clientId,
       'response_type': 'code',
       'code_challenge_method': 'S256',
       'code_challenge': pkceChallenge(_verifier),
+      if (redirect != null) ...{'redirect_uri': redirect, 'state': _state},
+      if (provider == oneDrive) 'scope': _msScope,
       if (provider == drive) ...{
-        'redirect_uri': redirect!,
-        'state': _state,
         'scope': _googleScope,
         'access_type': 'offline',
         'prompt': 'consent',
@@ -190,7 +198,8 @@ class OAuth {
     final response = result.json;
     if (result.status >= 400 || response.containsKey('error')) {
       throw CloudFailure(switch (response['error']) {
-        'authorization_pending' || 'slow_down' => 'pending',
+        'authorization_pending' => 'pending',
+        'slow_down' => 'slow',
         'invalid_client' || 'unauthorized_client' => 'client',
         'invalid_grant' ||
         'expired_token' ||
@@ -213,10 +222,9 @@ class OAuth {
     'grant_type': 'authorization_code',
     'code': value,
     'code_verifier': _verifier,
-    if (provider == drive) ...{
-      'redirect_uri': redirect!,
-      'client_secret': secret!,
-    },
+    if (redirect != null) 'redirect_uri': redirect,
+    if (provider == drive) 'client_secret': secret!,
+    if (provider == oneDrive) 'scope': _msScope,
   });
 
   // The device code is displayed in the app. Only the short user_code is
@@ -230,8 +238,8 @@ class OAuth {
     'device_code': deviceCode,
   });
 
-  Future<Entry?> googleDesktop(Future<void> cancel) async {
-    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+  Future<Entry?> desktopLogin(Future<void> cancel, {int port = 0}) async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, port);
     final redirect = 'http://127.0.0.1:' + server.port.toString() + '/';
     try {
       final result = Completer<String?>();
