@@ -58,6 +58,7 @@ Future<dynamic> request(String method, Entry args) async {
       args['remote'] as CloudFiles,
       rows,
       snapshot['device'],
+      requirePrevious: args['requirePrevious'] == true,
     );
     return commit(merged);
   }

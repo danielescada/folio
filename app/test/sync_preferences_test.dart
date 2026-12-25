@@ -6,8 +6,33 @@ import 'package:writer/main.dart';
 import 'package:writer/library/library.dart';
 
 import 'widget_test.dart' show example;
+import 'cloud_test.dart' show InMemoryCloud;
 
 void main() {
+  test(
+    'Automatic and quick sync stop before writing to an unfamiliar destination',
+    () async {
+      final files = InMemoryCloud();
+      final db = await example();
+      final device = '1' * 32;
+      await expectLater(
+        exchangeCloud(files, db.items, device, requirePrevious: true),
+        throwsA(
+          isA<CloudFailure>().having((e) => e.code, 'code', 'destination'),
+        ),
+      );
+      expect(files.writes, 0);
+      await exchangeCloud(files, db.items, device);
+      await exchangeCloud(files, db.items, device, requirePrevious: true);
+      expect(files.writes, 1);
+      files.data.clear();
+      await expectLater(
+        exchangeCloud(files, db.items, device, requirePrevious: true),
+        throwsA(isA<CloudFailure>()),
+      );
+      expect(files.writes, 1);
+    },
+  );
   test('A background result cannot overwrite newer local work', () async {
     final db = await example();
     db.change(db.note, 'body', 'During transfer');

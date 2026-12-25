@@ -152,13 +152,38 @@ extension CloudDialogs on _DeskState {
     );
   }
 
+  Future<bool> confirmTransfer(String provider, {String? account}) async {
+    if (!mounted) return false;
+    final ok = await menu(
+      provider,
+      [('yes', Icons.sync, t('Confirmar e sincronizar', 'Confirm and sync'))],
+      description: [
+        if (account != null && account.isNotEmpty)
+          account
+        else
+          t(
+            'Confira a conta escolhida no serviço.',
+            'Check the account you selected with the provider.',
+          ),
+        t(
+          'A sincronização inclui toda a biblioteca, os itens arquivados e as exclusões.',
+          'Sync includes your entire library, archived items and deletions.',
+        ),
+      ].join('\n'),
+    );
+    return mounted && ok == 'yes';
+  }
+
   Future<CloudFiles?> connectCloud(
     String service, {
     bool silent = false,
     bool custom = false,
   }) async {
     if (service == mega) {
-      if (megaSession) return MegaCloud({});
+      if (megaSession) {
+        if (!silent && !await confirmTransfer(service)) return null;
+        return MegaCloud({});
+      }
       if (silent) throw const CloudFailure('auth');
       final login = await cloudFields(
         mega,
@@ -173,9 +198,10 @@ extension CloudDialogs on _DeskState {
         ],
         hidden: {1},
         optional: 2,
-        action: t('Entrar e sincronizar', 'Sign in and sync'),
+        action: t('Continuar', 'Continue'),
       );
       if (login == null) return null;
+      if (!await confirmTransfer(service, account: login[0])) return null;
       return MegaCloud({
         'Email': login[0],
         'Password': login[1],
@@ -183,7 +209,9 @@ extension CloudDialogs on _DeskState {
       });
     }
     if (service == drive && Platform.isAndroid) {
-      return RestCloud(drive, await googleAndroid(silent: silent));
+      final token = await googleAndroid(silent: silent);
+      if (!silent && !await confirmTransfer(service)) return null;
+      return RestCloud(drive, token);
     }
     final saved = custom ? null : await grants.read(service);
     if (!mounted) return null;
@@ -191,7 +219,15 @@ extension CloudDialogs on _DeskState {
       try {
         final client = OAuth(service, saved['id'], secret: saved['secret']);
         final tokens = await client.refresh(saved['refresh']);
-        return await _finishAuth(client, tokens, previous: saved['refresh']);
+        final result = await _finishAuth(
+          client,
+          tokens,
+          previous: saved['refresh'],
+        );
+        if (!silent &&
+            !await confirmTransfer(service, account: saved['account']))
+          return null;
+        return result;
       } on CloudFailure catch (e) {
         if (silent || e.code != 'auth' && e.code != 'client') rethrow;
         if (!mounted) return null;
@@ -341,19 +377,26 @@ extension CloudDialogs on _DeskState {
     return tokens == null ? null : _finishAuth(client, tokens);
   }
 
-  Future<CloudFiles> _finishAuth(
+  Future<CloudFiles?> _finishAuth(
     OAuth client,
     Entry tokens, {
     String? previous,
   }) async {
     final access = tokens['access_token'];
     if (access is! String || access.isEmpty) throw const CloudFailure('auth');
+    final account = tokens['account_id'] is String
+        ? tokens['account_id'] as String
+        : null;
+    if (previous == null &&
+        !await confirmTransfer(client.provider, account: account))
+      return null;
     final fresh = tokens['refresh_token'];
     final refresh = fresh is String && fresh.isNotEmpty ? fresh : previous;
     if (refresh != null && previous != refresh) {
       final stored = await grants.save(client.provider, {
         'id': client.clientId,
         'refresh': refresh,
+        if (account != null) 'account': account,
         if (client.secret != null) 'secret': client.secret,
       });
       if (!stored)
@@ -370,6 +413,10 @@ extension CloudDialogs on _DeskState {
   String cloudError(Object error) {
     final code = error is CloudFailure ? error.code : 'network';
     return switch (code) {
+      'destination' => t(
+        'A cópia deste aparelho não foi encontrada. Confira a conta e selecione o serviço para confirmar o destino.',
+        'This device’s copy is missing. Check your account and select the provider again to confirm the destination.',
+      ),
       'auth' => t(
         'A autorização expirou ou foi recusada. Conecte a conta novamente.',
         'Authorization expired or was denied. Reconnect your account.',

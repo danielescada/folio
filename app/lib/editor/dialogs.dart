@@ -997,6 +997,7 @@ extension DeskDialogs on _DeskState {
         remote,
         List<Entry>.from(snapshot['items']),
         snapshot['device'],
+        requirePrevious: true,
       );
       if (!mounted) return;
       if (!readyForExchange ||
@@ -1226,20 +1227,22 @@ extension DeskDialogs on _DeskState {
           if (!mounted || folder == null) return;
           fields['folder'] = folder;
         }
-        if (choice != 'now') {
-          final changing =
-              last != null &&
-              (last != service ||
-                  direct == folder ||
-                  custom ||
-                  action == 'directory');
+        final changing =
+            last != null &&
+            (last != service ||
+                direct == folder ||
+                custom ||
+                action == 'directory');
+        if (choice != 'now' && (!direct || changing)) {
           final ok = await menu(
             service,
             [
               (
                 'yes',
                 Icons.sync,
-                t('Confirmar e sincronizar', 'Confirm and sync'),
+                direct
+                    ? t('Continuar', 'Continue')
+                    : t('Confirmar e sincronizar', 'Confirm and sync'),
               ),
               if (changing)
                 (
@@ -1302,7 +1305,19 @@ extension DeskDialogs on _DeskState {
       refresh();
       if (!await save() || !mounted) return;
       if (direct) {
-        final client = await connectCloud(service, custom: custom);
+        CloudFiles? client;
+        if (choice == 'now') {
+          try {
+            client = await connectCloud(service, silent: true);
+            fields['requirePrevious'] = true;
+          } on CloudFailure catch (error) {
+            if (!['auth', 'client', 'google'].contains(error.code)) rethrow;
+            if (!mounted) return;
+            prefer('syncAuto', '');
+          }
+        }
+        if (!mounted) return;
+        client ??= await connectCloud(service, custom: custom);
         if (!mounted || client == null) return;
         fields['remote'] = client;
       }

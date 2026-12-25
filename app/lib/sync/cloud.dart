@@ -43,8 +43,9 @@ abstract interface class CloudFiles {
 Future<List<Entry>> exchangeCloud(
   CloudFiles remote,
   List<Entry> local,
-  String device,
-) async {
+  String device, {
+  bool requirePrevious = false,
+}) async {
   final name = '$device.folio';
   if (!_snapshotName.hasMatch(name)) throw const CloudFailure('invalid');
   final snapshots =
@@ -52,6 +53,11 @@ Future<List<Entry>> exchangeCloud(
           .where((f) => _snapshotName.hasMatch(f.name))
           .toList()
         ..sort((a, b) => a.name.compareTo(b.name));
+  // A revoked grant, changed account or incomplete listing must never
+  // silently turn an established destination into a first upload.
+  if (requirePrevious && !snapshots.any((file) => file.name == name)) {
+    throw const CloudFailure('destination');
+  }
   var rows = checkedRows(local);
   RemoteFile? previous;
   var total = 0;
@@ -116,12 +122,13 @@ class WebResult {
   }
 }
 
-typedef Transport = Future<WebResult> Function(
-  String method,
-  Uri uri,
-  Map<String, String> headers,
-  List<int>? data,
-);
+typedef Transport =
+    Future<WebResult> Function(
+      String method,
+      Uri uri,
+      Map<String, String> headers,
+      List<int>? data,
+    );
 Future<WebResult> sendHttps(
   String method,
   Uri uri,
