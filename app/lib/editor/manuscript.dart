@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../review/review.dart';
 
 part 'markdown_document.dart';
+part 'search.dart';
 
 // Space consecutive colors around the hue circle, including beyond the
 // first seven groups in a long list of repeated words.

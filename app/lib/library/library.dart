@@ -47,8 +47,116 @@ class Library {
 
   Iterable<Entry> get books => notes('root');
   Iterable<Entry> get archived => items.where((e) => e['archived'] == true);
-  Iterable<Entry> notes(String parent) =>
-      items.where((e) => e['book'] == parent && e['archived'] != true);
+  Iterable<Entry> notes(String parent) {
+    final rows = items.where(
+      (e) => e['book'] == parent && e['archived'] != true,
+    );
+    if (parent == 'root') return rows;
+    return ordered(items.where((e) => e['id'] == parent).firstOrNull, rows);
+  }
+
+  Iterable<Entry> ordered(Entry? book, Iterable<Entry> rows) {
+    final ids = book?['chapterOrder']?['value'] as List?;
+    if (ids == null) return rows;
+    final remaining = {for (final r in rows) r['id'] as String: r};
+    final sorted = <Entry>[];
+    for (final id in ids) {
+      final row = remaining.remove(id);
+      if (row != null) sorted.add(row);
+    }
+    // New chapters added offline to different copies still converge.
+    sorted.addAll(
+      remaining.values.toList()
+        ..sort((a, b) => (a['id'] as String).compareTo(b['id'])),
+    );
+    return sorted;
+  }
+
+  String language(Entry book) => book['reviewLanguage']?['value'] ?? 'auto';
+  bool portuguese(Entry book) => switch (language(book)) {
+    'pt' => true,
+    'en' => false,
+    _ => pt,
+  };
+  bool get reviewPt => hasNote ? portuguese(book) : pt;
+
+  void _setting(Entry book, String field, Object value) {
+    book[field] = {
+      'clock': (book[field]?['clock'] ?? 0) + 1,
+      'token': newId(),
+      'value': value,
+    };
+    _needsSave = true;
+  }
+
+  void setLanguage(Entry book, String value) {
+    if (!['pt', 'en', 'auto'].contains(value)) throw ArgumentError.value(value);
+    if (value != language(book)) _setting(book, 'reviewLanguage', value);
+  }
+
+  void moveChapter(Entry book, int from, int to) {
+    final chapters = notes(book['id']).toList();
+    if (from == to) return;
+    chapters.insert(to, chapters.removeAt(from));
+    _setting(book, 'chapterOrder', [
+      for (final chapter in chapters) chapter['id'],
+    ]);
+  }
+
+  void _append(Entry row) {
+    final parent = row['book'];
+    if (parent != 'root') {
+      final b = items.where((e) => e['id'] == parent).firstOrNull;
+      if (b?['chapterOrder'] != null) {
+        _setting(b!, 'chapterOrder', [
+          for (final c in notes(parent)) c['id'],
+          row['id'],
+        ]);
+      }
+    }
+    items.add(row);
+    _needsSave = true;
+  }
+
+  // Validate a complete edit, including its revision metadata, before
+  // mutating any chapter. This also lets Undo refuse a stale transaction.
+  void replaceBodies(Map<String, ({String before, String after})> edits) {
+    final changes = <Entry, Entry>{};
+    final snapshot = <Entry>[];
+    for (final row in items) {
+      final edit = edits[row['id']];
+      if (edit == null) {
+        snapshot.add(row);
+        continue;
+      }
+      if (row['archived'] == true ||
+          row['book'] == 'root' ||
+          row['body'] != edit.before) {
+        throw StateError('Chapter changed');
+      }
+      final next = <String, dynamic>{
+        ...row,
+        'body': edit.after,
+        if (!_dirty.contains(row['id'])) ...{
+          'rev': newId(),
+          'past': [...row['past'], row['rev']],
+        },
+      };
+      changes[row] = next;
+      snapshot.add(next);
+    }
+    if (changes.length != edits.length) throw StateError('Chapter missing');
+    encodeDocument({
+      'version': newId(),
+      'items': [...snapshot, ..._deletions],
+    });
+    for (final e in changes.entries) {
+      e.key.addAll(e.value);
+      _dirty.add(e.key['id']);
+    }
+    _needsSave = true;
+  }
+
   String title(Entry row) =>
       row['title'].isEmpty ? t('Sem título', 'Untitled') : row['title'];
   String markdown(Entry row) => "# ${row['title']}\n\n${row['body']}";
@@ -119,7 +227,11 @@ class Library {
       firstByBook.putIfAbsent(row['book'], () => row['id']);
     }
     selected =
-        visibleBooks.map((id) => firstByBook[id]).nonNulls.firstOrNull ?? '';
+        visibleBooks
+            .where(firstByBook.containsKey)
+            .map((id) => notes(id).first['id'] as String)
+            .firstOrNull ??
+        '';
   }
 
   void restore(Entry row) {
@@ -171,8 +283,7 @@ class Library {
       };
   Entry add(String title, String parent, String body, {String? id}) {
     final row = _newRow(title, parent, body, id: id);
-    items.add(row);
-    _needsSave = true;
+    _append(row);
     return row;
   }
 
@@ -290,8 +401,7 @@ class Library {
       'version': newId(),
       'items': [...items, ..._deletions, row],
     });
-    items.add(row);
-    _needsSave = true;
+    _append(row);
     return row;
   }
 }

@@ -47,6 +47,41 @@ Entry deletion(Entry row, [Entry? peer]) {
   };
 }
 
+// Book settings have independent logical clocks, so ordering on one device
+// never competes with a title, language or prose edit on another device.
+const _bookFields = ['chapterOrder', 'reviewLanguage'];
+bool _validSetting(String key, dynamic data) {
+  if (data is! Entry ||
+      data['clock'] is! int ||
+      data['clock'] < 1 ||
+      data['clock'] > 9007199254740991 ||
+      !validId(data['token']))
+    return false;
+  final value = data['value'];
+  if (key == 'reviewLanguage')
+    return const ['auto', 'pt', 'en'].contains(value);
+  return value is List &&
+      value.every(validId) &&
+      value.toSet().length == value.length;
+}
+
+Entry _settings(Entry a, Entry b) {
+  final result = <String, dynamic>{};
+  for (final key in _bookFields) {
+    final x = a[key] as Entry?, y = b[key] as Entry?;
+    if (x == null && y == null) continue;
+    result[key] =
+        y == null ||
+            x != null &&
+                (x['clock'] > y['clock'] ||
+                    x['clock'] == y['clock'] &&
+                        (x['token'] as String).compareTo(y['token']) >= 0)
+        ? x
+        : y;
+  }
+  return result;
+}
+
 List<Entry> checkedRows(Object? data) {
   if (data is! List) throw const FormatException('Library');
   final ids = <String>{}, books = <String>{};
@@ -66,6 +101,11 @@ List<Entry> checkedRows(Object? data) {
         (r.containsKey('deleted') && r['deleted'] is! bool) ||
         (r.containsKey('archived') && r['archived'] is! bool)) {
       throw const FormatException('Invalid record');
+    }
+    for (final key in _bookFields) {
+      if (r.containsKey(key) &&
+          (r['book'] != 'root' || !_validSetting(key, r[key])))
+        throw const FormatException('Book setting');
     }
     if (r['book'] == 'root') books.add(r['id']);
     rows.add(r);
@@ -116,6 +156,7 @@ List<Entry> mergeRows(List<Entry> local, List<Entry> remote) {
     if (newer || older) {
       index[id] = {
         ...(newer ? incoming : old),
+        ..._settings(old, incoming),
         'past': history.toList()..sort(),
       };
       continue;
@@ -141,7 +182,11 @@ List<Entry> mergeRows(List<Entry> local, List<Entry> remote) {
       );
       history.add(other['rev']);
     }
-    index[id] = {...winner, 'past': history.toList()..sort()};
+    index[id] = {
+      ...winner,
+      ..._settings(old, incoming),
+      'past': history.toList()..sort(),
+    };
   }
   return checkedRows(index.values.toList());
 }

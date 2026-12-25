@@ -262,7 +262,10 @@ extension DeskControls on _DeskState {
         ),
         if (!folded.contains(book['id'])) ...[
           (_) => const SizedBox(height: 5),
-          for (final row in notes[book['id']] ?? const <Entry>[])
+          for (final row in db.ordered(
+            book,
+            notes[book['id']] ?? const <Entry>[],
+          ))
             (_) => nested(
               sideRow(
                 Icons.description_outlined,
@@ -563,8 +566,8 @@ extension DeskControls on _DeskState {
               ),
               control(Icons.link, 'Link', insertLink),
               rule(),
-              control(Icons.undo, t('Desfazer', 'Undo'), body.undo),
-              control(Icons.redo, t('Refazer', 'Redo'), body.redo),
+              control(Icons.undo, t('Desfazer', 'Undo'), () => undoEdit()),
+              control(Icons.redo, t('Refazer', 'Redo'), () => undoEdit(true)),
             ],
           ),
         ),
@@ -638,10 +641,10 @@ extension DeskControls on _DeskState {
                     child: Actions(
                       actions: {
                         UndoTextIntent: CallbackAction<UndoTextIntent>(
-                          onInvoke: (_) => body.undo(),
+                          onInvoke: (_) => undoEdit(),
                         ),
                         RedoTextIntent: CallbackAction<RedoTextIntent>(
-                          onInvoke: (_) => body.redo(),
+                          onInvoke: (_) => undoEdit(true),
                         ),
                       },
                       child: Semantics(

@@ -16,6 +16,7 @@ import 'editor/manuscript.dart';
 import 'review/review.dart';
 
 part 'editor/controls.dart';
+part 'editor/find.dart';
 part 'editor/dialogs.dart';
 part 'editor/cloud_icons.dart';
 part 'editor/cloud_dialogs.dart';
@@ -189,6 +190,7 @@ class _DeskState extends State<Desk> {
   final titleFocus = FocusNode(), bodyFocus = FocusNode();
   late TextEditingController title;
   late Manuscript body;
+  Map<String, _Edit>? bulkUndo, bulkRedo;
   Entry? _attached;
   String? get attachedId => _attached?['id'];
   final _carets = <String, (String, TextSelection)>{};
@@ -391,6 +393,7 @@ class _DeskState extends State<Desk> {
     final newBody = row['body'] != body.markdown;
     final newTitle = row['title'] != title.text;
     if (!newBody && !newTitle) return;
+    if (newBody) bulkUndo = bulkRedo = null;
     final refreshDesk = !db.dirty || newTitle;
     db.change(row, 'body', body.markdown);
     db.change(row, 'title', title.text);
@@ -406,7 +409,7 @@ class _DeskState extends State<Desk> {
 
   void measure({bool delay = false}) {
     metrics?.cancel();
-    final doc = body, text = body.markdown, pt = db.pt;
+    final doc = body, text = body.markdown, pt = db.reviewPt;
     if (text.length < longNoteThreshold) {
       counters.value = (words.allMatches(proseText(text)).length, null);
       if (wordCount == 0) return;
@@ -416,7 +419,7 @@ class _DeskState extends State<Desk> {
     }
     metrics = Timer(Duration(milliseconds: delay ? 350 : 0), () async {
       final stats = await _measure(text, pt);
-      if (!mounted || body != doc || text != body.markdown || pt != db.pt)
+      if (!mounted || body != doc || text != body.markdown || pt != db.reviewPt)
         return;
       counters.value = (stats.wordCount, stats);
     });
@@ -463,7 +466,12 @@ class _DeskState extends State<Desk> {
         row['title'] == title.text &&
         row['body'] == body.markdown) {
       db.selected = attachedId!;
+      final parentChanged = row != _attached;
       _attached = row;
+      if (parentChanged) {
+        measure();
+        if (tool >= 0) review();
+      }
       schedule();
       return;
     }
@@ -473,6 +481,7 @@ class _DeskState extends State<Desk> {
     isolated = null;
     findings = [];
     checking = false;
+    bulkUndo = bulkRedo = null;
     detach();
     FocusScope.of(context).unfocus();
     db.selected = row?['id'] ?? '';
@@ -654,6 +663,7 @@ class _DeskState extends State<Desk> {
     bind(LogicalKeyboardKey.keyL, toggleLibrary, shift: true);
     if (db.hasNote) {
       bind(LogicalKeyboardKey.keyS, () => export(db.note), shift: true);
+      bind(LogicalKeyboardKey.keyF, findText);
       bind(LogicalKeyboardKey.keyF, toggleFocus, shift: true);
       bind(LogicalKeyboardKey.keyB, () {
         if (!titleFocus.hasFocus) format('**');

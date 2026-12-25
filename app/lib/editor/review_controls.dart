@@ -93,19 +93,19 @@ extension ReviewControls on _DeskState {
   String get level {
     final score = reading?.score?.round();
     if (score == null) return t('Sem dados', 'No data');
-    if (db.pt) {
-      if (score >= 75) return 'Muito fácil';
-      if (score >= 50) return 'Fácil';
-      if (score >= 25) return 'Difícil';
-      return 'Muito difícil';
+    if (db.reviewPt) {
+      if (score >= 75) return t('Muito fácil', 'Very easy');
+      if (score >= 50) return t('Fácil', 'Easy');
+      if (score >= 25) return t('Difícil', 'Difficult');
+      return t('Muito difícil', 'Very difficult');
     }
-    if (score >= 90) return 'Very easy';
-    if (score >= 80) return 'Easy';
-    if (score >= 70) return 'Fairly easy';
-    if (score >= 60) return 'Standard';
-    if (score >= 50) return 'Fairly difficult';
-    if (score >= 30) return 'Difficult';
-    return 'Very difficult';
+    if (score >= 90) return t('Muito fácil', 'Very easy');
+    if (score >= 80) return t('Fácil', 'Easy');
+    if (score >= 70) return t('Relativamente fácil', 'Fairly easy');
+    if (score >= 60) return t('Normal', 'Standard');
+    if (score >= 50) return t('Relativamente difícil', 'Fairly difficult');
+    if (score >= 30) return t('Difícil', 'Difficult');
+    return t('Muito difícil', 'Very difficult');
   }
 
   void readingDetails() {
@@ -132,8 +132,8 @@ extension ReviewControls on _DeskState {
             const SizedBox(height: 12),
             Text(
               t(
-                'Quanto maior o índice, mais fácil tende a ser a leitura. A estimativa para português brasileiro usa a média de palavras por frase e de sílabas por palavra.',
-                'Higher scores suggest easier reading. The English estimate uses the average words per sentence and syllables per word.',
+                'Quanto maior o índice, mais fácil tende a ser a leitura. A estimativa usa a média de palavras por frase e de sílabas por palavra.',
+                'Higher scores suggest easier reading. The estimate uses the average words per sentence and syllables per word.',
               ),
               style: TextStyle(color: p.ink, height: 1.45),
             ),

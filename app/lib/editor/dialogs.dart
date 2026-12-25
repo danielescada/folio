@@ -138,6 +138,9 @@ extension DeskDialogs on _DeskState {
     final option = await menu(db.title(book), [
       ('rename', Icons.edit_outlined, t('Renomear livro', 'Rename book')),
       ('add', Icons.add, t('Nova nota', 'New note')),
+      if (db.notes(book['id']).length > 1)
+        ('order', Icons.reorder, t('Organizar capítulos', 'Organize chapters')),
+      ('language', Icons.translate, t('Idioma da revisão', 'Review language')),
       (
         'import',
         Icons.file_upload_outlined,
@@ -152,6 +155,10 @@ extension DeskDialogs on _DeskState {
     ]);
     if (!mounted) return;
     switch (option) {
+      case 'order':
+        await chapterOrder(book);
+      case 'language':
+        await reviewLanguage(book);
       case 'rename':
         final name = await ask(t('Nome do livro', 'Book name'), book['title']);
         if (name == null || !mounted) return;
@@ -169,7 +176,14 @@ extension DeskDialogs on _DeskState {
   }
 
   Future<void> noteMenu() async {
+    final chapters = db.notes(db.book['id']).toList();
+    final index = chapters.indexOf(db.note);
     final option = await menu(t('Nota', 'Note'), [
+      ('find', Icons.search, t('Localizar e substituir', 'Find and replace')),
+      if (index > 0)
+        ('up', Icons.arrow_upward, t('Mover para cima', 'Move up')),
+      if (index + 1 < chapters.length)
+        ('down', Icons.arrow_downward, t('Mover para baixo', 'Move down')),
       (
         'open',
         Icons.file_upload_outlined,
@@ -184,6 +198,12 @@ extension DeskDialogs on _DeskState {
     ]);
     if (!mounted) return;
     switch (option) {
+      case 'find':
+        await findText();
+      case 'up':
+      case 'down':
+        db.moveChapter(db.book, index, index + (option == 'up' ? -1 : 1));
+        schedule();
       case 'open':
         await importFile();
       case 'export':
@@ -549,6 +569,7 @@ extension DeskDialogs on _DeskState {
 
   Future<void> shortcutsMenu() async {
     final bindings = [
+      ('Ctrl+F', t('Localizar e substituir', 'Find and replace')),
       ('Ctrl+B', t('Negrito', 'Bold')),
       ('Ctrl+I', t('Itálico', 'Italic')),
       ('Ctrl+K', 'Link'),

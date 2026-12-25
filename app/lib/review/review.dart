@@ -91,7 +91,7 @@ Future<List<Finding>> analyzeText(
       ? await _proseInBackground(original)
       : proseText(original);
   if (isCurrent?.call() == false) return [];
-  final pt = db.pt;
+  final pt = db.reviewPt;
   final groupForms = tool == 1 && db.prefs['groupForms'] == 'yes';
   final useModel =
       tool == 0 ||
