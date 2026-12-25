@@ -165,6 +165,11 @@ extension DeskControls on _DeskState {
             ),
           ),
           control(
+            Icons.search,
+            t('Ir para capítulo', 'Go to chapter'),
+            quickOpen,
+          ),
+          control(
             Icons.view_sidebar_outlined,
             t('Ocultar biblioteca', 'Hide library'),
             toggleLibrary,
@@ -576,12 +581,13 @@ extension DeskControls on _DeskState {
   }
 
   Widget page(double width, bool short) {
-    final margin = math.max(width < 550 ? 21.0 : 40.0, (width - 720) / 2);
+    final margin = math.max(width < 550 ? 21.0 : 40.0, (width - textWidth) / 2);
     final font = editorFont;
     return LayoutBuilder(
       builder: (context, size) {
         return SingleChildScrollView(
           key: PageStorageKey('manuscript-$attachedId'),
+          controller: pageScroll,
           padding: EdgeInsets.fromLTRB(
             margin,
             short
@@ -590,7 +596,7 @@ extension DeskControls on _DeskState {
                 ? 30
                 : 54,
             margin,
-            90,
+            typewriter ? math.max(90, size.maxHeight * .5) : 90,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -662,7 +668,7 @@ extension DeskControls on _DeskState {
                           style: TextStyle(
                             fontFamily: font,
                             fontSize: width < 550 ? 18 : 20,
-                            height: 1.72,
+                            height: leading,
                             letterSpacing: 0,
                             fontWeight: FontWeight.normal,
                             color: p.ink,

@@ -6,6 +6,7 @@ import '../review/review.dart';
 
 part 'markdown_document.dart';
 part 'search.dart';
+part 'typing.dart';
 part 'blocks.dart';
 
 // Space consecutive colors around the hue circle, including beyond the
@@ -34,6 +35,10 @@ typedef _Snapshot = (String, TextSelection);
 class Manuscript extends TextEditingController {
   Manuscript(String value) : super(text: value);
 
+  bool smartPunctuation = false, portuguese = false;
+  FocusScopeMode focusMode = FocusScopeMode.full;
+  double paragraphSpacing = 0;
+  void refreshStyles() => notifyListeners();
   _Markdown? _view;
   _Markdown? _lastDocument;
 
@@ -191,6 +196,23 @@ class Manuscript extends TextEditingController {
       super.value = next;
       return;
     }
+    final smart = _smart(next);
+    if (smart != null) {
+      // Keep exactly what was typed one undo away, including in rich text.
+      _accept(next);
+      _remember();
+      final (a, b, insert) = _change(smart);
+      final source =
+          _view?.replace(a, b, insert, _typing ?? _view!.styles(a, b)) ??
+          smart.text;
+      if (_view != null) _view = _parse(source);
+      _publish(smart.copyWith(text: _view?.visible ?? source));
+      return;
+    }
+    _accept(next);
+  }
+
+  void _accept(TextEditingValue next) {
     if (_continueList(next)) return;
     final doc = _view;
     if (doc == null) {
@@ -441,6 +463,7 @@ class Manuscript extends TextEditingController {
     final composing = withComposing && value.isComposingRangeValid
         ? value.composing
         : TextRange.empty;
+    final focus = focusRange;
     int mark = 0;
     void emit(int a, int b, TextStyle? base) {
       while (a < b) {
@@ -486,6 +509,19 @@ class Manuscript extends TextEditingController {
           if (composing.end < next) next = composing.end;
         } else if (a < composing.start && composing.start < next) {
           next = composing.start;
+        }
+        if (focus.isValid) {
+          if (a < focus.start) next = math.min(next, focus.start);
+          if (a < focus.end) next = math.min(next, focus.end);
+          if (a < focus.start || a >= focus.end) {
+            final ink =
+                extra?.color ??
+                style?.color ??
+                Theme.of(context).colorScheme.onSurface;
+            extra = (extra ?? const TextStyle()).copyWith(
+              color: ink.withValues(alpha: .42),
+            );
+          }
         }
         spans.add(TextSpan(text: text.substring(a, next), style: extra));
         a = next;
@@ -536,7 +572,17 @@ class Manuscript extends TextEditingController {
         emit(offset, cursor, face);
       }
       emit(cursor, end, muted);
-      if (end < text.length) emit(end, end + 1, null);
+      if (end < text.length)
+        emit(
+          end,
+          end + 1,
+          paragraphSpacing > 0
+              ? TextStyle(
+                  height: (style?.height ?? 1.72) + paragraphSpacing,
+                  leadingDistribution: TextLeadingDistribution.even,
+                )
+              : null,
+        );
     }
     return TextSpan(style: style, children: spans);
   }

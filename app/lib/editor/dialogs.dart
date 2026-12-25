@@ -564,6 +564,12 @@ extension DeskDialogs on _DeskState {
                   },
                 ),
                 const SizedBox(height: 10),
+                ListTile(
+                  leading: Icon(Icons.tune, color: palette.soft),
+                  title: Text(t('Escrita', 'Writing')),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: writing,
+                ),
                 SizedBox(
                   width: double.infinity,
                   child: OutlinedButton.icon(
@@ -645,6 +651,7 @@ extension DeskDialogs on _DeskState {
 
   Future<void> shortcutsMenu() async {
     final bindings = [
+      ('Ctrl+P', t('Ir para capítulo', 'Go to chapter')),
       ('Ctrl+F', t('Localizar e substituir', 'Find and replace')),
       ('Ctrl+B', t('Negrito', 'Bold')),
       ('Ctrl+I', t('Itálico', 'Italic')),

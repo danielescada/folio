@@ -18,6 +18,7 @@ import 'review/review.dart';
 
 part 'editor/controls.dart';
 part 'editor/find.dart';
+part 'editor/writing.dart';
 part 'editor/dialogs.dart';
 part 'editor/cloud_icons.dart';
 part 'editor/cloud_dialogs.dart';
@@ -194,7 +195,8 @@ class _DeskState extends State<Desk> {
   Map<String, _Edit>? bulkUndo, bulkRedo;
   Entry? _attached;
   String? get attachedId => _attached?['id'];
-  final _carets = <String, (String, TextSelection)>{};
+  late ScrollController pageScroll;
+  Timer? positionTimer;
   bool _mirrorNotified = false;
   late AppLifecycleListener lifecycle;
   late Set<String> folded;
@@ -261,12 +263,16 @@ class _DeskState extends State<Desk> {
     _attached = row;
     title = TextEditingController(text: row?['title'] ?? '');
     body = Manuscript(row?['body'] ?? '');
-    final saved = _carets[attachedId];
-    if (saved != null &&
-        saved.$1 == row?['rev'] &&
-        saved.$2.end <= body.text.length) {
-      body.selection = saved.$2;
-    }
+    final offset = restorePosition(row);
+    pageScroll = ScrollController(keepScrollOffset: false)
+      ..addListener(positionChanged);
+    final scroll = pageScroll;
+    if (offset > 0)
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || pageScroll != scroll || !scroll.hasClients) return;
+        scroll.jumpTo(math.min(offset, scroll.position.maxScrollExtent));
+      });
+    configureText();
     body.showMarkdown = db.prefs['showMarkdown'] != 'no';
     measure();
     if (row == null) {
@@ -279,12 +285,11 @@ class _DeskState extends State<Desk> {
   }
 
   void detach() {
-    final row = _attached;
-    if (row != null && body.selection.isValid) {
-      // Keep only source offsets, never a second copy of the manuscript.
-      // A remote edit changes the revision and invalidates this position.
-      _carets[row['id']] = (row['rev'] as String, body.sourceSelection);
-    }
+    savePosition();
+    final oldScroll = pageScroll..removeListener(positionChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      oldScroll.dispose();
+    });
     title.removeListener(changed);
     body.removeListener(changed);
     final oldTitle = title, oldBody = body;
@@ -302,6 +307,8 @@ class _DeskState extends State<Desk> {
     lifecycle.dispose();
     counters.dispose();
     resultScroll.dispose();
+    positionTimer?.cancel();
+    pageScroll.dispose();
     autosave?.cancel();
     analysis?.cancel();
     metrics?.cancel();
@@ -393,7 +400,10 @@ class _DeskState extends State<Desk> {
     final row = db.note;
     final newBody = row['body'] != body.markdown;
     final newTitle = row['title'] != title.text;
-    if (!newBody && !newTitle) return;
+    if (!newBody && !newTitle) {
+      positionChanged();
+      return;
+    }
     if (newBody) bulkUndo = bulkRedo = null;
     final refreshDesk = !db.dirty || newTitle;
     db.change(row, 'body', body.markdown);
@@ -403,6 +413,7 @@ class _DeskState extends State<Desk> {
     // only the first dirty edit needs to refresh the surrounding controls.
     schedule(refreshDesk: refreshDesk);
     if (newBody) {
+      centerCaret();
       measure(delay: true);
       if (tool >= 0) review(delay: true);
     }
@@ -435,6 +446,7 @@ class _DeskState extends State<Desk> {
 
   Future<bool> save() async {
     autosave?.cancel();
+    savePosition();
     saving = true;
     try {
       await db.save(); // Also drain queued preference writes before closing.
@@ -653,6 +665,7 @@ class _DeskState extends State<Desk> {
       keys[SingleActivator(key, control: true, shift: shift)] = callback;
     }
 
+    bind(LogicalKeyboardKey.keyP, quickOpen);
     bind(LogicalKeyboardKey.keyS, save);
     bind(LogicalKeyboardKey.comma, settings);
     if (db.books.isNotEmpty) bind(LogicalKeyboardKey.keyO, importFile);
@@ -703,6 +716,7 @@ class _DeskState extends State<Desk> {
   @override
   Widget build(BuildContext context) {
     final wide = !narrow && !hidden && !focusMode;
+    configureText();
     final size = MediaQuery.sizeOf(context);
     final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
     final barStyle = p.dark
