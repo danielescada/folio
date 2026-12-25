@@ -2,7 +2,7 @@
 
 [English](review.en.md) · [Início](../README.pt-BR.md) · [Escrita](guide.pt-BR.md) · **Revisão** · [Sincronização](sync.pt-BR.md) · [Desenvolvimento](development.pt-BR.md)
 
-1. Em **Configurações**, escolha o idioma do texto.
+1. No menu do livro, abra **… → Idioma da revisão**. Escolha português, inglês ou **Usar idioma do app**. Os menus continuam no idioma escolhido em Configurações.
 2. Abra uma nota e escolha uma ferramenta na barra inferior. No celular, mantenha o dedo sobre um ícone para ver o nome.
 3. Selecione um resultado para ir ao trecho. Feche a ferramenta com **×** para remover os destaques.
 
@@ -18,6 +18,12 @@ O texto só muda quando você edita o trecho ou aceita uma sugestão.
 | Estimar páginas ou entender o índice Flesch | [Contagem e leitura](#contagem-e-leitura) |
 
 Deslize a lista de resultados para os lados. As palavras e expressões mais frequentes aparecem primeiro. Em caso de empate, vale a ordem do texto.
+
+## Revisar um livro
+
+Abra **… → Revisar livro** ao lado do livro. Escolha uma ferramenta e, se solicitado, um filtro. O Fólio examina cada capítulo ativo separadamente, na ordem do livro. Selecione o capítulo e depois o trecho para ir até ele. Feche a janela ou toque em **Cancelar** para interromper.
+
+Ao repetir a mesma análise na sessão, o Fólio reaproveita os resultados dos capítulos sem mudanças. Trocar de análise ou de idioma inicia uma nova revisão.
 
 ## Ortografia e gramática
 
@@ -41,6 +47,8 @@ No exemplo, selecione **está**. Como o sujeito é *as luzes*, o Fólio sugere *
 </details>
 
 ## Repetições
+
+Escolha **Distância entre repetições** no ícone de régua. Comece com **Todo o capítulo**, limite a busca ao mesmo parágrafo ou escolha uma distância de 50, 100 ou 250 palavras. Mesmo ocultas, as palavras comuns entram no cálculo. Só ficam em destaque as ocorrências que têm outra repetição dentro do limite.
 
 Selecione **sino × 3** para acompanhar o sino ao longo da cena. Toque de novo para ir à próxima ocorrência. Use **Mostrar todas** para comparar com *rio* e *água*. Cada palavra tem uma cor.
 
@@ -95,7 +103,7 @@ A ferramenta abre em **Clichês**. Selecione uma expressão para destacar apenas
   <img src="screenshots/potential-issues.pt-BR.png" alt="O filtro Clichês encontrou duas ocorrências de “de repente” e uma de “num piscar de olhos”.">
 </picture>
 
-Selecione o nome do filtro para trocar de análise.
+Toque no nome do filtro para escolher uma das dez análises. São sugestões de revisão. Preserve repetições e escolhas intencionais, especialmente nos diálogos.
 
 | Filtro | O que observar |
 | --- | --- |
@@ -106,15 +114,27 @@ Selecione o nome do filtro para trocar de análise.
 | Confusões frequentes | Selecione um termo para comparar usos como *mas* e *mais*. |
 | Ilusões lexicais | Trechos de uma a quatro palavras duplicados em sequência, como *o rio o rio*. |
 | SVO | Quantas frases seguem a ordem sujeito, verbo e objeto? |
+| Filtros de percepção | *Ela notou que uma luz se movia* chama atenção para quem observa. Experimente *Uma luz se movia entre as árvores* para aproximar a cena do leitor. |
+| Redundâncias | Em *uma surpresa inesperada*, a palavra *surpresa* já transmite a ideia? |
+| Inícios repetidos | Três ou mais frases seguidas começam com a mesma palavra. Leia em voz alta para decidir se a repetição cria tensão. |
 
 <details>
-<summary>Ver os sete filtros</summary>
+<summary>Ver os dez filtros</summary>
 
 <p align="center">
-  <a href="screenshots/filters.pt-BR.png"><img src="screenshots/filters.pt-BR.png" width="410" alt="Menu Possíveis problemas, de Clichês a SVO."></a>
+  <a href="screenshots/filters.pt-BR.png"><img src="screenshots/filters.pt-BR.png" width="410" alt="Menu Possíveis problemas, de Clichês a Inícios repetidos."></a>
 </p>
 
 </details>
+
+### Experimente dois filtros na mesma cena
+
+**Filtros de percepção** destaca *podia ouvir* e *notou que*. **Inícios repetidos** encontra três frases que começam com *Ela*. A repetição pode funcionar bem para transmitir o susto da personagem.
+
+<p align="center">
+  <a href="screenshots/filter-words.pt-BR.png"><img src="screenshots/filter-words.pt-BR.png" width="396" alt="Clara ouve o sino na neblina."></a>
+  <a href="screenshots/openings.pt-BR.png"><img src="screenshots/openings.pt-BR.png" width="396" alt="A primeira palavra de cada frase em destaque."></a>
+</p>
 
 ### SVO no início da frase
 
@@ -141,10 +161,21 @@ Escolha **Curtas** e selecione **#2 · 2 palavras** para encontrar a frase *Clar
 | Mais curtas ou Mais longas | As menores ou maiores frases da nota, incluindo empates. |
 | Mesma extensão | Frases seguidas com o mesmo número de palavras. |
 | Ritmo uniforme | Três frases seguidas com diferença de até duas palavras entre a maior e a menor. |
+| Parágrafos curtos | Até 10 palavras. |
+| Parágrafos longos | 120 palavras ou mais. |
+| Ritmo dos parágrafos | Três parágrafos seguidos com diferença de até duas palavras ou 10% do menor, o que for maior. |
+
+Separe os parágrafos com uma linha em branco. Uma simples quebra de linha mantém o mesmo parágrafo.
 
 ## Contagem e leitura
 
-**Palavras e páginas.** Selecione a contagem de palavras ou a estimativa de páginas no rodapé. Uma nota de 600 palavras ocupa cerca de 2 páginas A4 ou 3 páginas de livro. O Fólio arredonda para cima. A diagramação final pode mudar esse total.
+Toque na contagem de palavras para comparar o capítulo com o livro inteiro. Em **Meta do livro**, defina, altere ou remova uma meta local. A estimativa de leitura usa 220 palavras por minuto. Escolha **Estimativa de páginas** para mudar o formato.
+
+<p align="center">
+  <a href="screenshots/word-count.pt-BR.png"><img src="screenshots/word-count.pt-BR.png" width="344" alt="Contagem de palavras, tempo de leitura e meta do livro."></a>
+</p>
+
+Uma nota de 600 palavras ocupa cerca de 2 páginas A4 ou 3 páginas de livro. O Fólio arredonda para cima. A paginação do PDF depende da diagramação.
 
 | Formato | Palavras por página |
 | --- | ---: |
@@ -160,12 +191,12 @@ Escolha **Curtas** e selecione **#2 · 2 palavras** para encontrar a frase *Clar
   <a href="screenshots/reading-ease.pt-BR.png"><img src="screenshots/reading-ease.pt-BR.png" width="370" alt="O último barco tem índice Flesch 93, com 77 palavras e 8 frases."></a>
 </p>
 
-A contagem e a revisão usam o corpo da nota aberta. O título fica de fora. O Fólio conta o texto visível dos links. Ele ignora endereços HTTP e HTTPS, destinos de links Markdown e código entre crases ou em blocos delimitados. Em notas longas, aguarde uma breve pausa na digitação.
+A contagem inclui o corpo dos capítulos ativos e exclui os títulos. O Fólio conta o texto visível dos links e ignora endereços, destinos de links e código entre crases ou em blocos delimitados. Em notas longas, aguarde uma breve pausa na digitação.
 
 ## Se a revisão parecer estranha
 
 - **Barra oculta** — Saia do [Modo foco](guide.pt-BR.md#escrita) e recolha o teclado.
-- **Idioma errado** — Em **Configurações**, escolha o idioma do texto. Essa escolha também muda os menus.
+- **Idioma errado** — Confira **Idioma da revisão** no livro. Por padrão, o Fólio segue o idioma do app.
 - **Revisão básica** — O modelo de idioma está indisponível. As regras locais continuam ativas e o agrupamento de flexões fica desativado. [Entenda a revisão offline](development.pt-BR.md#revisão-offline).
 - **Sugestão inadequada** — Feche a janela para preservar o trecho. Confira com cuidado nomes próprios e falas de personagens.
 

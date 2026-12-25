@@ -2,7 +2,7 @@
 
 [Português](review.pt-BR.md) · [Home](../README.md) · [Writing](guide.en.md) · **Review** · [Sync](sync.md) · [Development](development.en.md)
 
-1. Match the language in **Settings** to the language of your draft.
+1. Open **… → Review language** beside the book. Choose English, Portuguese or **Use app language**. The menus stay in the language you chose in Settings.
 2. Open a note and choose a tool on the bottom bar. On a phone, press and hold an icon to see its name.
 3. Select a result to find the passage. Close the tool with **×** to clear the highlights.
 
@@ -18,6 +18,12 @@ Your text changes only when you edit it or accept a suggestion.
 | Estimate pages or understand the Flesch score | [Counts and readability](#counts-and-readability) |
 
 Scroll sideways for more results. Words and phrases appear in order of frequency. Ties follow the order of the text.
+
+## Review a book
+
+Open **… → Review book** beside a book, choose a tool, then select a filter if prompted. Folio checks each active chapter separately, in book order. Select a chapter and a passage to jump there. Close the window or choose **Cancel** to stop.
+
+Repeat the same check during this session to reuse the results of unchanged chapters. A new check or a different language starts a fresh review.
 
 ## Spelling and grammar
 
@@ -41,6 +47,8 @@ In this example, select **is**. The subject is *the lights*, so Folio suggests *
 </details>
 
 ## Repetitions
+
+Choose **Repetition distance** (the ruler icon). Start with **Whole chapter**, or check the same paragraph or a window of 50, 100 or 250 words. Hidden common words still count toward that distance. A word must have another occurrence within the chosen range to receive a highlight.
 
 Select **bell × 3** to follow the bell through the scene. Select it again to jump to the next occurrence. Choose **Show all** to compare it with *time* and *river*. Each word has its own color.
 
@@ -95,7 +103,7 @@ The tool opens with **Clichés** selected. Choose a phrase to highlight only its
   <img src="screenshots/potential-issues.png" alt="Clichés found two instances of “all of a sudden” and one of “in the blink of an eye.”">
 </picture>
 
-Select the filter name to switch to another check.
+Select the filter name to switch between ten checks. These are prompts for revision. Keep intentional patterns, especially in dialogue.
 
 | Filter | What to look for |
 | --- | --- |
@@ -106,15 +114,27 @@ Select the filter name to switch to another check.
 | Commonly Misused | Select a word to compare uses such as *its* and *it’s*. |
 | Lexical Illusions | A group of one to four words repeated by accident, as in *the river the river*. |
 | SVO | How often do your sentences follow subject, verb, object order? |
+| Filter words | *She noticed that a light was moving* puts the focus on the observer. Try *A light moved between the trees* to bring the light closer. |
+| Redundancies | In *an unexpected surprise*, would *a surprise* carry the same meaning? |
+| Repeated openings | Three or more consecutive sentences start with the same word. Read them aloud before deciding whether the repetition adds tension. |
 
 <details>
-<summary>See all seven filters</summary>
+<summary>See all ten filters</summary>
 
 <p align="center">
-  <a href="screenshots/filters.png"><img src="screenshots/filters.png" width="410" alt="Potential Issues menu with seven options from Clichés to SVO."></a>
+  <a href="screenshots/filters.png"><img src="screenshots/filters.png" width="410" alt="Potential Issues menu with ten options from Clichés to Repeated openings."></a>
 </p>
 
 </details>
+
+### Try two filters on the same scene
+
+**Filter words** highlights *could hear* and *noticed that*. **Repeated openings** finds three sentences that start with *She*. The repetition may be just right for the character’s sudden fright.
+
+<p align="center">
+  <a href="screenshots/filter-words.png"><img src="screenshots/filter-words.png" width="396" alt="Clara hears the bell in the fog."></a>
+  <a href="screenshots/openings.png"><img src="screenshots/openings.png" width="396" alt="The first word of each sentence is highlighted."></a>
+</p>
 
 ### SVO at the start of a sentence
 
@@ -141,10 +161,21 @@ Choose **Short** and select **#2 · 2 words** to find *Clara stopped.* Read the 
 | Shortest or Longest | The shortest or longest sentences in the note, including ties. |
 | Same length | Consecutive sentences with the same word count. |
 | Even rhythm | Three sentences in a row with a difference of at most two words between the longest and shortest. |
+| Short paragraphs | Up to 10 words. |
+| Long paragraphs | At least 120 words. |
+| Paragraph rhythm | Three consecutive paragraphs whose lengths differ by at most two words or 10% of the shortest, whichever is greater. |
+
+Use a blank line to separate paragraphs. A soft line break stays inside the paragraph.
 
 ## Counts and readability
 
-**Words and pages.** Select the word count or page estimate on the bottom bar. A 600-word note fills about 2 A4 pages or 3 book pages. Folio rounds up. The final layout can change the page count.
+Select the word count to compare the current chapter with the whole book. **Book word target** lets you set, change or remove a local goal. Reading time assumes 220 words per minute. Choose **Page estimate** for a different page size.
+
+<p align="center">
+  <a href="screenshots/word-count.png"><img src="screenshots/word-count.png" width="344" alt="Word counts, reading time and book target."></a>
+</p>
+
+A 600-word note takes about 2 A4 pages or 3 book pages. Folio rounds up. The exported PDF uses the actual layout.
 
 | Format | Words per page |
 | --- | ---: |
@@ -160,12 +191,12 @@ Choose **Short** and select **#2 · 2 words** to find *Clara stopped.* Read the 
   <a href="screenshots/reading-ease.png"><img src="screenshots/reading-ease.png" width="370" alt="The Last Ferry has a Flesch score of 89, with 80 words and 9 sentences."></a>
 </p>
 
-Counts and review cover the body of the open note. They exclude the title. Folio counts link labels and skips web addresses, Markdown link destinations, inline code in backticks, and fenced code blocks. In long notes, results update after a brief pause in typing.
+Folio counts the body of each active chapter, excluding titles. It counts link labels and skips web addresses, link destinations, inline code and fenced code blocks. In long notes, allow a brief pause after typing for results to update.
 
 ## If the results look wrong
 
 - **Missing toolbar** — Leave [Focus mode](guide.en.md#writing) and dismiss the keyboard.
-- **Wrong language** — In **Settings**, select the language of the text. This changes the menus too.
+- **Wrong language** — Check **Review language** on the book. The default follows Settings.
 - **Basic review** — The language model is unavailable. Local rules still work, and word form grouping is disabled. [Learn about offline review](development.en.md#offline-review).
 - **Unhelpful suggestion** — Close the dialog to keep the passage. Take extra care with names and dialogue.
 

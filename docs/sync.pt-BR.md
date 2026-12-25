@@ -2,7 +2,7 @@
 
 [English](sync.md) · [Início](../README.pt-BR.md) · [Escrita](guide.pt-BR.md) · [Revisão](review.pt-BR.md) · **Sincronização** · [Desenvolvimento](development.pt-BR.md)
 
-Abra **Sincronizar** na barra lateral sempre que quiser trocar alterações. Use o mesmo método nos dois aparelhos.
+Abra **Sincronizar** na biblioteca. Use o mesmo método nos dois aparelhos. O Bluetooth funciona sem internet. A nuvem direta precisa de conexão e de configuração no serviço.
 
 | Situação | Escolha |
 | --- | --- |
@@ -13,6 +13,18 @@ Abra **Sincronizar** na barra lateral sempre que quiser trocar alterações. Use
 > **Cada troca inclui a biblioteca inteira**, com livros, notas arquivadas e exclusões. Use aparelhos de confiança e pastas privadas. O Fólio não acrescenta criptografia aos arquivos `.folio`.
 
 [Faça uma cópia dos livros](guide.pt-BR.md#dados-e-sincronização) antes da primeira troca. Os testes automatizados simulam as conexões e as contas. Ainda faltam testes de Bluetooth entre aparelhos e de sincronização com contas reais na nuvem.
+
+## Reutilizar ou trocar a conexão
+
+Após a primeira troca, use **Sincronizar agora**. O menu mostra a última sincronização bem-sucedida e as mudanças pendentes. Antes de trocar de destino, você pode sincronizar com o anterior ou salvar uma cópia local em JSON. Guarde esse arquivo em local privado. Ele contém a biblioteca para recuperação e não deve ser importado como Markdown.
+
+Use **Alterar conexão** para ajustar o serviço atual. Para trocar de serviço, selecione outro provedor em **Sincronizar**. Salvamento local e envio à nuvem são operações separadas. **Salvo** indica que o texto foi gravado neste aparelho.
+
+## Sincronização automática com a nuvem
+
+A sincronização automática com a nuvem vem **desativada**. Se você a ativar, o Fólio verifica a nuvem ao abrir, ao retomar o app e após uma pausa na escrita. Conflitos, autorização vencida, ausência da cópia do aparelho ou uma lista incompleta de arquivos podem interromper a troca. Confira as cópias em conflito e a conta antes de retomar. O MEGA exige novo acesso depois de fechar o app. O Bluetooth e a pasta local no Linux continuam manuais.
+
+Ative **Automática ao abrir e após pausas** na última conexão direta com a nuvem. O Fólio aguarda cerca de dez segundos de inatividade. Ele evita envios sem alterações e tenta novamente em caso de falha temporária. Se a sincronização parar, abra **Sincronizar**, use **Revisar cópias** quando disponível e selecione o serviço para confirmar o destino. Reative a troca automática depois de resolver o problema. Mantenha o app aberto até a conclusão.
 
 ## Bluetooth
 
@@ -43,11 +55,11 @@ Em ambos, abra **Sincronizar → Bluetooth** e escolha o outro computador. Selec
 Use este método se o programa do seu serviço de nuvem já mantém uma pasta sincronizada em cada computador.
 
 1. Abra **Sincronizar** e escolha OneDrive, MEGA, Dropbox ou Google Drive.
-2. Escolha **Selecionar pasta e sincronizar** e indique a pasta que o serviço já sincroniza.
+2. Escolha **Selecionar pasta e sincronizar** e indique a pasta que o serviço já sincroniza. Confira o destino e escolha **Confirmar e sincronizar**.
 3. Espere o serviço terminar de enviar os arquivos e de baixá-los no outro computador.
 4. No segundo computador, repita os passos 1 e 2 com a pasta correspondente.
 
-O Fólio cria uma subpasta `Folio-v1` com uma cópia por aparelho. Se o caminho for `Dropbox/Romance/Folio-v1`, escolha **Romance**. Nas próximas trocas, use **Usar pasta anterior**.
+O Fólio cria uma subpasta `Folio-v1` com uma cópia por aparelho. Se o caminho for `Dropbox/Romance/Folio-v1`, escolha **Romance**. Nas próximas trocas, use **Sincronizar agora** ou **Usar pasta anterior** no menu do serviço.
 
 <p align="center">
   <a href="screenshots/sync.pt-BR.png"><img src="screenshots/sync.pt-BR.png" width="347" alt="Menu Sincronizar com Bluetooth, Dropbox, Google Drive, MEGA e OneDrive."></a>
@@ -56,7 +68,7 @@ O Fólio cria uma subpasta `Folio-v1` com uma cópia por aparelho. Se o caminho 
 
 ## Nuvem direta
 
-Em **Sincronizar**, escolha o serviço e depois **Sincronizar diretamente**. Use a mesma conta nos dois aparelhos. A conexão direta exige internet.
+Em **Sincronizar**, escolha o serviço e depois **Sincronizar diretamente**. Use a mesma conta e o mesmo cadastro de aplicativo nos dois aparelhos. Confira a conta na tela de acesso do serviço antes de escolher **Confirmar e sincronizar**. Dependendo do serviço, o Fólio mostra apenas o identificador da conta ou o nome do provedor.
 
 **Se você editou nos dois aparelhos**, sincronize primeiro no celular, depois no computador e, por fim, no celular de novo. Assim as alterações do computador também chegam ao celular.
 
@@ -64,13 +76,13 @@ A pasta local e a nuvem direta podem guardar os arquivos em locais diferentes. S
 
 ### Primeira conexão
 
-No **MEGA**, entre com a sua conta. No **Dropbox**, no **OneDrive** e no **Google Drive**, cadastre um aplicativo no provedor antes de começar. Use o mesmo cadastro nos dois aparelhos. Abra as instruções do seu serviço abaixo.
+O **MEGA** aceita os dados da sua conta. Os arquivos distribuídos na 0.0.9 não incluem cadastros compartilhados para **Dropbox**, **OneDrive** ou **Google Drive**. Para esses serviços, siga as instruções abaixo. Preserve o cadastro de uma conexão que já funciona. Um cadastro diferente pode abrir outra pasta. Quem compila o app pode [configurar os identificadores dos serviços](development.pt-BR.md#cadastro-dos-serviços).
 
 <details>
 <summary><strong>MEGA</strong> · E-mail e senha</summary>
 
 1. Informe o e-mail e a senha da conta. Se tiver ativado a autenticação em duas etapas, informe também o código.
-2. Selecione **Entrar e sincronizar**.
+2. Escolha **Continuar**, confira o e-mail e confirme a troca.
 
 O Fólio usa a pasta `Folio-v1`. A senha não fica salva. A sessão termina quando você fecha o app ou esquece a conexão.
 
@@ -92,8 +104,8 @@ O Fólio pede apenas a **App key**. O [fluxo de autorização do Dropbox](https:
 
 1. Registre um aplicativo no [Microsoft Entra](https://learn.microsoft.com/pt-br/entra/identity-platform/quickstart-register-app) para o tipo de conta que você usa.
 2. Permita [login por código de dispositivo](https://learn.microsoft.com/pt-br/entra/identity-platform/v2-oauth2-device-code) para clientes públicos e adicione a permissão delegada [Files.ReadWrite.AppFolder](https://learn.microsoft.com/pt-br/graph/onedrive-sharepoint-appfolder).
-3. Copie o **Application (client) ID** para o Fólio. Escolha **Abrir Microsoft** e digite o código no site da Microsoft.
-4. Volte ao Fólio e escolha **Já autorizei. Sincronizar**.
+3. Informe o **Application (client) ID** no Fólio. Escolha **Copiar código e abrir Microsoft**. Cole o código no site da Microsoft e autorize o acesso.
+4. Volte ao Fólio. O app verifica a autorização automaticamente. Confirme a troca ou cancele a espera.
 
 </details>
 
@@ -107,7 +119,7 @@ Crie uma credencial para cada plataforma no mesmo projeto.
 - **Linux** — Crie um cliente OAuth de [aplicativo para computador](https://developers.google.com/identity/protocols/oauth2/native-app). Informe **Client ID** e **Client secret** no Fólio e autorize no navegador.
 - **Android** — Crie um [cliente Android](https://developer.android.com/identity/authorization) com o pacote `org.folio.writer` e a impressão digital SHA-1 do certificado. A autorização usa o Google Play Services.
 
-O [APK oficial 0.0.3](https://github.com/danielescada/folio/releases/tag/0.0.3) usa `E2:F0:A6:96:3F:36:63:7E:83:7E:D4:BC:E6:B8:33:E7:DE:84:E7:B3`. Se você assinar o APK com outra chave, use o SHA-1 dela.
+O [APK oficial 0.0.9](https://github.com/danielescada/folio/releases/tag/0.0.9) usa `E2:F0:A6:96:3F:36:63:7E:83:7E:D4:BC:E6:B8:33:E7:DE:84:E7:B3`. Se você assinar o APK com outra chave, use o SHA-1 dela.
 
 As cópias ficam na [pasta privada do aplicativo](https://developers.google.com/workspace/drive/api/guides/appdata), oculta na interface normal do Drive.
 
@@ -123,12 +135,13 @@ As cópias ficam na [pasta privada do aplicativo](https://developers.google.com/
 | O app encontrou uma cópia inválida na pasta | Guarde uma cópia da pasta inteira. Espere o download terminar e tente novamente. |
 | A nuvem devolveu uma lista incompleta | O Fólio interrompeu o envio. Aguarde alguns instantes e tente de novo. |
 | O app pede autorização novamente | Confira a conta e o cadastro do aplicativo. Sem acesso ao chaveiro do sistema, a autorização pode durar só uma sessão. |
+| A cópia do aparelho não foi encontrada | Verifique a conta e o cadastro. Selecione o serviço e confirme o destino manualmente antes da próxima troca. |
 | A biblioteca atingiu o limite | Exporte os textos antes de reduzir a biblioteca. Arquivar mantém o texto armazenado. |
 
 Cada biblioteca ou cópia aceita até **16 MiB** com os metadados. A nuvem direta aceita até 128 cópias e 64 MiB recebidos por operação. Se a cópia deste aparelho já for idêntica ao resultado, o Fólio evita reenviá-la.
 
 ## Desconectar uma conta
 
-Quando disponível, **Esquecer conexão** remove o acesso salvo no aparelho. As cópias na nuvem permanecem. Para revogar a autorização, use as configurações da conta no serviço. No Android, o Google gerencia o acesso ao Drive.
+Escolha **Sincronizar → Desconectar** e confirme **Esquecer conexão**. Os livros locais e os arquivos na nuvem permanecem. Para revogar a autorização, use as configurações da conta no serviço. No Android, o Google gerencia o acesso ao Drive.
 
 [Voltar ao início](#sincronizar-dois-aparelhos) · [Cópias de segurança](guide.pt-BR.md#dados-e-sincronização)

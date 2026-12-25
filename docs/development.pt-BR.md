@@ -2,13 +2,13 @@
 
 [English](development.en.md) · [Início](../README.pt-BR.md) · [Escrita](guide.pt-BR.md) · [Revisão](review.pt-BR.md) · [Sincronização](sync.pt-BR.md) · **Desenvolvimento**
 
-Este guia mostra como compilar o [Fólio 0.0.3](https://github.com/danielescada/folio/releases/tag/0.0.3) no Linux x86-64. Para instalar o app pronto, veja o [guia de uso](guide.pt-BR.md#instalação-e-atualização).
+Este guia mostra como compilar o [Fólio 0.0.9](https://github.com/danielescada/folio/releases/tag/0.0.9) no Linux x86-64. Para instalar o app pronto, veja o [guia de uso](guide.pt-BR.md#instalação-e-atualização).
 
 [Preparação](#preparação) · [Linux](#linux-e-testes-nativos) · [AppImage](#gerar-o-appimage) · [Android](#android) · [Código](#estrutura) · [Dados](#dados) · [Licenças](#licenças-e-créditos)
 
-## Prévia local
+## Cadastro dos serviços
 
-Para a [0.0.9](preview.pt-BR.md), use a pasta de trabalho atual e pule o comando de clonagem da 0.0.3 abaixo. A exportação offline funciona em Dart. LibreOffice, Calibre e EPUBCheck servem apenas para validação. O PDF usa os arquivos EB Garamond incluídos no app e duas variantes estáticas de peso 700 geradas a partir das fontes variáveis.
+O cadastro é opcional. Você pode compilar e usar o editor, a revisão offline, os cinco formatos de exportação e o Bluetooth sem credenciais de nuvem. Os binários publicados usam configuração manual dos serviços.
 
 Para configurar os cadastros ao compilar, passe `--dart-define-from-file=/caminho/externo/folio.json` a cada comando de compilação do Flutter. Use o mesmo cadastro nos aparelhos que compartilham os textos. O arquivo é opcional. Os valores ficam dentro do app. Use apenas credenciais destinadas a clientes públicos instalados.
 
@@ -29,7 +29,7 @@ O Flutter compila o editor. As bibliotecas nativas incluem o UDPipe em C++ e o c
 2. Baixe o código e entre na pasta do app. Se já tem uma cópia local, execute `cd app` na raiz do projeto.
 
 ```sh
-git clone --branch 0.0.3 https://github.com/danielescada/folio.git
+git clone --branch 0.0.9 https://github.com/danielescada/folio.git
 cd folio/app
 ```
 
@@ -87,7 +87,7 @@ O script lê a versão em [pubspec.yaml](../app/pubspec.yaml) e substitui `../re
 
 ## Android
 
-Compilamos a versão 0.0.3 com JDK 25, Android SDK 36, Build Tools 36.0.0 e NDK 28.2.13676358. O Gradle executa o `ndk-build` em `app/native/` com caminhos relativos. Assim, a pasta do projeto pode ter espaços no nome.
+Compilamos a versão 0.0.9 com JDK 25, Android SDK 36, Build Tools 36.0.0 e NDK 28.2.13676358. O Gradle executa o `ndk-build` em `app/native/` com caminhos relativos. Assim, a pasta do projeto pode ter espaços no nome.
 
 ```sh
 flutter build apk --release
@@ -118,9 +118,20 @@ Para distribuir sua própria versão, guarde estes arquivos fora do Git e manten
 | Gramática, classes e contagens | [review](../app/lib/review/) |
 | Bluetooth e autorização na nuvem | [sync](../app/lib/sync/) |
 | Fontes, dicionários, modelos e código nativo | [assets](../app/assets/) e [native](../app/native/) |
+| Geração offline de DOCX, ODT, EPUB e PDF | [Exportação](../app/lib/export/) e [testes de formato](../app/test/publication_test.dart) |
 | Seletores de arquivos e compilação por plataforma | [linux](../app/linux/) e [android](../app/android/) |
 | Documentação e capturas de tela | [Guias](./) e [imagens](screenshots/) |
 | Testes de regressão | [test](../app/test/) e [test_native](../app/test_native/) |
+
+### Testes de exportação
+
+O app gera os arquivos em Dart. LibreOffice, Calibre e EPUBCheck servem apenas para validação. Para salvar amostras em um diretório temporário, execute estes comandos em `app/`.
+
+```sh
+samples=$(mktemp -d)
+flutter test --dart-define=FOLIO_EXPORT_CHECK="$samples" test/publication_test.dart
+ls "$samples"
+```
 
 ## Revisão offline
 
@@ -132,7 +143,7 @@ Os dois pacotes trazem os dicionários VERO e SCOWL e os modelos do UDPipe para 
 | Classes e Agrupar flexões | Identifica classes e formas de dicionário. |
 | Gramática, voz passiva, pronomes vagos e SVO | Usa as relações entre palavras para analisar a frase. |
 
-O idioma em **Configurações** determina qual modelo usar. A [análise em segundo plano](../app/lib/review/udpipe.dart) carrega um modelo por vez, reaproveita parágrafos sem alterações e libera o modelo após três minutos de inatividade. Acima de 160 palavras sintáticas por frase, o UDPipe classifica as palavras e pula a análise de dependências.
+O **Idioma da revisão** do livro determina o modelo. Por padrão, ele segue o idioma das Configurações. A [análise em segundo plano](../app/lib/review/udpipe.dart) carrega um modelo por vez, reaproveita parágrafos sem alterações e libera o modelo após três minutos de inatividade. Acima de 160 palavras sintáticas por frase, o UDPipe classifica as palavras e pula a análise de dependências.
 
 Se o modelo falhar, a **Revisão básica** usa regras locais e desativa o agrupamento de flexões. O [índice Flesch](../app/lib/review/reading.dart) estima frases e sílabas de forma independente. Consulte as [fórmulas para inglês e português brasileiro](https://www.ufsm.br/app/uploads/sites/341/2024/10/guia-de-linguagem-simples.pdf#page=56) e a [escala em inglês](https://assets.publishing.service.gov.uk/media/5a82217fe5274a2e8ab57a73/0305_SimonAllan_et_al_using_readability_formulae_for_examination_questions.pdf#page=5).
 
@@ -140,7 +151,7 @@ Se o modelo falhar, a **Revisão básica** usa regras locais e desativa o agrupa
 
 O Linux usa `~/.local/share/folio/` ou `FOLIO_HOME`. O Android usa a pasta privada do app.
 
-- **Biblioteca** — `library.json` guarda os livros e as notas. Se a leitura falhar, o Fólio preserva o arquivo e permite tentar de novo.
+- **Biblioteca** — `library.json` guarda os livros e as notas. Se a leitura falhar, o Fólio preserva o arquivo e permite tentar de novo. A ordem dos capítulos e o idioma da revisão têm contadores de revisão independentes.
 - **Preferências** — Se `settings.json` contiver JSON inválido, o Fólio abre com as opções padrão. Antes de gravar novas preferências, guarda o original em `settings.invalid-<id>.json`.
 - **Cópias no Linux** — O app gera os arquivos em `Markdown/`. Se encontrar `markdown.pending`, tenta concluir a atualização ao abrir ou salvar. Edite as notas pelo app para preservar as alterações.
 
@@ -149,10 +160,12 @@ A exclusão permanente remove o texto da biblioteca e dos arquivos gerados. Para
 ### Implementação da sincronização
 
 - **Bluetooth** — O Android anuncia o serviço por SDP. O Linux usa BlueZ via D-Bus e sockets L2CAP e RFCOMM. Entre computadores Linux, o canal RFCOMM é 19. Consulte os [testes do protocolo FOL1](../app/test/protocol_test.dart).
-- **Nuvem** — Para incluir identificadores públicos na compilação, use `--dart-define=DROPBOX_APP_KEY=...` e `--dart-define=ONEDRIVE_CLIENT_ID=...`. No Linux, o Google Drive usa uma porta temporária em `127.0.0.1` para retornar a autorização.
+- **Nuvem** — Antes do envio automático ou rápido, o Fólio verifica se a cópia anterior deste aparelho está presente. Se ela não for encontrada, confirme o destino novamente. Veja [cadastro dos serviços](#cadastro-dos-serviços).
 - **Credenciais** — O Fólio guarda autorizações renováveis no chaveiro do Linux via `secret-tool` ou as criptografa com uma chave do Android Keystore. A sessão do MEGA fica na memória.
 
 ## Licenças e créditos
+
+O PDF incorpora a EB Garamond e usa a IBM Plex Mono para código. Os dois arquivos estáticos de negrito da EB Garamond foram gerados com peso 700 a partir das fontes variáveis incluídas. A [licença da EB Garamond](../app/assets/fonts/EBGaramond-OFL.txt) acompanha o app.
 
 O código próprio do Fólio usa a [licença MIT](../LICENSE). Os textos pertencem aos respectivos autores.
 

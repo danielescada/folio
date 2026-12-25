@@ -2,19 +2,19 @@
 
 [English](guide.en.md) · [Início](../README.pt-BR.md) · **Escrita** · [Revisão](review.pt-BR.md) · [Sincronização](sync.pt-BR.md) · [Desenvolvimento](development.pt-BR.md)
 
-Está testando a versão local? Veja as novas ferramentas de escrita, exportação e sincronização no [guia da prévia 0.0.9](preview.pt-BR.md).
+O **Fólio 0.0.9** é um editor minimalista para escrever romances, contos e ensaios. Oculte a biblioteca e as barras de ferramentas para escrever. Na hora de reler, revise uma cena ou o original inteiro.
 
 Crie um **livro** para a sua história e uma **nota** para cada capítulo ou cena. O Fólio salva o texto no aparelho enquanto você escreve. Dá para escrever e revisar sem internet e sem criar uma conta.
 
 **Já instalou?** [Escreva o primeiro capítulo](#seu-primeiro-capítulo) ou [revise um rascunho](review.pt-BR.md).
 
-[Instalação](#instalação-e-atualização) · [Markdown](#mostrar-ou-ocultar-o-markdown) · [Configurações](#configurações) · [Exportação](#importar-e-exportar) · [Arquivo](#arquivo-e-exclusão) · [Atalhos](#atalhos)
+[Instalação](#instalação-e-atualização) · [Capítulos e busca](#organize-o-livro) · [Markdown](#mostrar-ou-ocultar-o-markdown) · [Configurações](#configurações) · [Exportação](#importar-e-exportar) · [Arquivo](#arquivo-e-exclusão) · [Atalhos](#atalhos)
 
 ## Instalação e atualização
 
 ### Linux
 
-1. Baixe o [AppImage para Linux x86-64](https://github.com/danielescada/folio/releases/download/0.0.3/Folio-x86_64.AppImage). O Fólio usa GTK 3.
+1. Baixe o [AppImage para Linux x86-64](https://github.com/danielescada/folio/releases/download/0.0.9/Folio-x86_64.AppImage). O Fólio usa GTK 3.
 2. Abra o terminal na pasta do download e execute os dois comandos.
 
 ```sh
@@ -26,7 +26,7 @@ Se aparecer um erro de FUSE, execute `./Folio-x86_64.AppImage --appimage-extract
 
 ### Android
 
-Baixe o [APK para Android 8 ou posterior](https://github.com/danielescada/folio/releases/download/0.0.3/Folio-Android.apk) no celular ou tablet. Abra o arquivo e siga as instruções de instalação. O mesmo APK funciona em ARM de 32 e 64 bits e em x86-64.
+Baixe o [APK para Android 8 ou posterior](https://github.com/danielescada/folio/releases/download/0.0.9/Folio-Android.apk) no celular ou tablet. Abra o arquivo e siga as instruções de instalação. O mesmo APK funciona em ARM de 32 e 64 bits e em x86-64.
 
 ### Como atualizar
 
@@ -38,7 +38,7 @@ Espere o salvamento terminar, [exporte os livros](#importar-e-exportar) e feche 
 <details>
 <summary>Verificar o download no Linux</summary>
 
-Salve [SHA256SUMS.txt](https://github.com/danielescada/folio/releases/download/0.0.3/SHA256SUMS.txt) na mesma pasta do AppImage ou APK. Abra o terminal nessa pasta e execute o comando abaixo. Confira se aparece `OK` ao lado do arquivo.
+Salve [SHA256SUMS.txt](https://github.com/danielescada/folio/releases/download/0.0.9/SHA256SUMS.txt) na mesma pasta do AppImage ou APK. Abra o terminal nessa pasta e execute o comando abaixo. Confira se aparece `OK` ao lado do arquivo.
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS.txt
@@ -67,6 +67,21 @@ O salvamento é automático. Nas telas maiores, **Salvo** aparece no alto da pá
 
 Se aparecer **Tentar salvar**, mantenha o app aberto e tente de novo. Se a falha continuar, [exporte uma cópia da nota](#importar-e-exportar) antes de sair.
 
+## Organize o livro
+
+Cada nota funciona como capítulo ou cena. Abra **…** ao lado do livro para mudar a ordem dos capítulos e o idioma da revisão. As duas escolhas acompanham o livro na sincronização. Se preferir seguir o idioma dos menus, escolha **Usar idioma do app**.
+
+- **Organizar capítulos** aparece quando há pelo menos duas notas ativas. Arraste pela alça ou toque nas setas. No menu da nota também há **Mover para cima** e **Mover para baixo**.
+- Pressione `Ctrl+P` ou toque na lupa da biblioteca para ir a um capítulo pelo título ou pelo nome do livro.
+- Pressione `Ctrl+F` ou escolha **Localizar e substituir** no menu da nota. Marque **Livro** para pesquisar em todos os capítulos ativos. **Aa** diferencia maiúsculas de minúsculas.
+
+<p align="center">
+  <img src="screenshots/order.pt-BR.png" width="320" alt="Alças e setas ao lado dos títulos dos capítulos.">
+  <img src="screenshots/find.pt-BR.png" width="320" alt="Duas ocorrências de sino em destaque nos resultados da busca.">
+</p>
+
+Expanda **Substituir** para trocar uma ocorrência ou conferir as mudanças antes de **Substituir tudo**. A busca ignora código e endereços de links. Trechos que atravessam o limite de um link ficam protegidos. Para reverter o conjunto de trocas, toque em **Desfazer** logo após a alteração.
+
 ## Escrita
 
 Selecione um trecho e use a barra superior para formatá-lo. No celular, deslize a barra para os lados para encontrar mais botões. Se estiver usando um teclado externo, veja os [atalhos](#atalhos).
@@ -78,11 +93,9 @@ Para escrever sem as barras, toque no ícone de expandir no canto superior direi
   <a href="screenshots/focus.pt-BR.png"><img src="screenshots/focus.pt-BR.png" width="270" alt="O mesmo capítulo no Modo foco. O botão de sair fica no alto à direita."></a>
 </p>
 
-Ao voltar a um capítulo com o app aberto, você retoma a leitura de onde parou. Se a nota continuar na mesma versão, o Fólio também recupera o cursor ou a seleção.
-
 ### Mostrar ou ocultar o Markdown
 
-Desative **Configurações → Mostrar Markdown** para ver `**três vezes**` como **três vezes**. Você pode reativar os símbolos quando quiser. O arquivo exportado mantém o Markdown.
+Desative **Configurações → Mostrar Markdown** para ver `**três vezes**` como **três vezes**. Você pode reativar os símbolos quando quiser. A exportação em Markdown preserva os símbolos. Os outros formatos mostram os estilos.
 
 <p align="center">
   <a href="screenshots/markdown-source.pt-BR.png"><img src="screenshots/markdown-source.pt-BR.png" width="386" alt="Com Mostrar Markdown ligado, aparecem dois asteriscos de cada lado de três vezes."></a>
@@ -108,7 +121,7 @@ Desative **Configurações → Mostrar Markdown** para ver `**três vezes**` com
 
 Abra **Configurações** no fim da barra lateral. As escolhas ficam neste aparelho.
 
-- **Idioma** — Português ou inglês. A escolha vale para os menus e a revisão. O texto original permanece no idioma em que você escreveu.
+- **Idioma** — Escolha português ou inglês para os menus. Para revisar um texto no outro idioma, abra **… → Idioma da revisão** ao lado do livro.
 - **Tema** — Claro, Escuro ou OLED. O OLED usa fundo preto.
 - **Fonte do editor** — Escolha uma das seis fontes. Cada nome aparece na própria fonte. A escolha vale para o título e o corpo das notas. Para voltar à original, selecione **Source Serif 4 (padrão)**.
 
@@ -117,9 +130,21 @@ Abra **Configurações** no fim da barra lateral. As escolhas ficam neste aparel
   <a href="screenshots/fonts.pt-BR.png"><img src="screenshots/fonts.pt-BR.png" width="338" alt="Lista das seis fontes, entre elas Atkinson Hyperlegible Next e Literata."></a>
 </p>
 
+### Escreva com conforto
+
+Em **Configurações → Escrita**, ajuste a largura do texto e os espaçamentos. Escolha **Parágrafo** ou **Frase** e entre no modo foco com `Ctrl+Shift+F` para atenuar o restante do texto. O modo **Máquina de escrever** acompanha a linha enquanto você digita. Você ainda pode rolar a tela para reler o texto. O Fólio guarda a posição neste aparelho enquanto a versão do capítulo for a mesma.
+
+A **Pontuação inteligente** é opcional. Experimente digitar dois hífens no meio de uma frase. Em um livro em português, comece uma fala com dois hífens e um espaço para inserir um travessão. Desfaça uma vez para recuperar o que digitou.
+
+<p align="center">
+  <a href="screenshots/writing.pt-BR.png"><img src="screenshots/writing.pt-BR.png" width="344" alt="Ajustes de foco, rolagem, espaçamento e pontuação."></a>
+</p>
+
 ## Revisão e ritmo
 
 Escolha uma ferramenta na barra inferior e selecione um resultado para ir até o trecho. No celular, mantenha o dedo sobre um ícone para ver o nome.
+
+Para conferir o original inteiro, abra **… → Revisar livro** ao lado do livro. Escolha uma análise e vá direto ao trecho encontrado. [Experimente os dez filtros de Possíveis problemas](review.pt-BR.md#possíveis-problemas).
 
 [Conferir a gramática](review.pt-BR.md#ortografia-e-gramática) · [Encontrar repetições](review.pt-BR.md#repetições) · [Avaliar o ritmo](review.pt-BR.md#extensão-das-frases) · [Todas as ferramentas](review.pt-BR.md)
 
@@ -135,19 +160,28 @@ Escolha uma ferramenta na barra inferior e selecione um resultado para ir até o
 
 ## Contagem e leitura
 
-Toque na contagem de palavras para trocar o formato da página. Toque em **Flesch** para ver a facilidade de leitura. [Entenda os números](review.pt-BR.md#contagem-e-leitura).
+Toque em **Contagem de palavras** para ver o tempo de leitura, os totais da nota e do livro, a estimativa de páginas e uma meta opcional. Toque em **Flesch** para consultar a facilidade de leitura. [Entenda as estimativas](review.pt-BR.md#contagem-e-leitura).
 
 ## Importar e exportar
 
-| Quero… | Como fazer |
-| --- | --- |
-| Importar uma nota | No livro de destino, escolha **… → Importar Markdown**. |
-| Salvar uma cópia da nota aberta | No canto superior direito, escolha **… → Exportar Markdown**. |
-| Reunir os capítulos em um arquivo | Ao lado do livro, escolha **… → Exportar livro**. |
+Abra **… → Importar Markdown** no livro de destino.
 
 Use arquivos de texto em UTF-8. Se a primeira linha for `# Título`, ela dá nome à nota. Caso contrário, o Fólio usa o nome do arquivo. Se a importação fizer a biblioteca ultrapassar 16 MiB, o app cancela a operação.
 
-**Exportar livro** cria um arquivo `.md` com as notas ativas separadas por `---`. As notas arquivadas ficam de fora. Se importar esse arquivo de volta, ele vira **uma única nota**.
+Escolha **… → Exportar…** no menu da nota ou do livro. Use `Ctrl+Shift+S` para a nota aberta. O Fólio lembra o último formato salvo para notas e livros separadamente.
+
+<p align="center">
+  <a href="screenshots/export.pt-BR.png"><img src="screenshots/export.pt-BR.png" width="344" alt="Os cinco formatos de exportação para o livro inteiro."></a>
+</p>
+
+- **Markdown** preserva a formatação original. O livro vira um único arquivo com `---` entre os capítulos.
+- **DOCX** e **ODT** geram originais editáveis com estilos de parágrafo e quebras de página entre capítulos.
+- **EPUB** inclui sumário e texto que se adapta à tela do leitor.
+- **PDF** inclui fontes e páginas numeradas. Escolha A4, A5 ou 14 × 21 cm. O total de páginas pode diferir da estimativa por palavras.
+
+EPUB e PDF aceitam o nome do autor como campo opcional. Os capítulos arquivados ficam fora da exportação. A importação continua aceitando Markdown e texto em UTF-8.
+
+Se você importar um livro em Markdown de volta, ele vira uma única nota.
 
 ## Arquivo e exclusão
 
@@ -183,6 +217,8 @@ A lista também fica em **Configurações → Atalhos**. O sistema pode reservar
 | Negrito ou itálico | `Ctrl+B` ou `Ctrl+I` |
 | Inserir link | `Ctrl+K` |
 | Desfazer ou refazer | `Ctrl+Z` ou `Ctrl+Shift+Z` |
+| Localizar e substituir | `Ctrl+F` |
+| Ir para capítulo | `Ctrl+P` |
 | Salvar | `Ctrl+S` |
 | Criar nota ou, na biblioteca vazia, o primeiro livro | `Ctrl+Shift+N` |
 | Importar ou exportar uma nota | `Ctrl+O` ou `Ctrl+Shift+S` |
