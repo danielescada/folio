@@ -265,6 +265,57 @@ extension DeskDialogs on _DeskState {
     );
     if (kind == null || !mounted) return;
     final format = OutputFormat.values.byName(kind);
+    var pageSize = db.prefs['pdfSize'] as String? ?? db.model;
+    if (!pageModels.containsKey(pageSize) || pageSize == 'Manuscrito')
+      pageSize = 'A4';
+    var author = '';
+    if (format == OutputFormat.pdf || format == OutputFormat.epub) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, update) => panel(
+            ctx,
+            format.label,
+            p,
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextFormField(
+                  decoration: InputDecoration(
+                    labelText: t('Autor (opcional)', 'Author (optional)'),
+                  ),
+                  onChanged: (v) => author = v.trim(),
+                ),
+                const SizedBox(height: 12),
+                if (format == OutputFormat.pdf) ...[
+                  Text(t('Papel', 'Paper size')),
+                  Wrap(
+                    spacing: 6,
+                    children: [
+                      for (final model in pageModels.keys.where(
+                        (m) => m != 'Manuscrito',
+                      ))
+                        ChoiceChip(
+                          label: Text(model),
+                          selected: model == pageSize,
+                          onSelected: (_) => update(() => pageSize = model),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                FilledButton(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: Text(t('Salvar', 'Save')),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+    }
     try {
       final name = db
           .exportName(row)
@@ -281,12 +332,15 @@ extension DeskDialogs on _DeskState {
             for (final r in rows)
               (title: db.title(r), text: r['body'] as String),
           ],
+          author: author,
+          pageSize: pageSize,
         );
       }
       if (!mounted) return;
       final result = await db.backend('export', args);
       if (result == true && mounted) {
         prefer(key, kind);
+        if (format == OutputFormat.pdf) prefer('pdfSize', pageSize);
         message(format.label + t(' exportado.', ' exported.'));
       }
     } catch (_) {

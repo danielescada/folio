@@ -1,7 +1,7 @@
 name: writer
 description: Fólio, editor Markdown para escrita criativa
 publish_to: none
-version: 0.0.6+16
+version: 0.0.7+17
 environment:
   sdk: ">=3.10.0 <4.0.0"
 dependencies:
@@ -12,6 +12,7 @@ dependencies:
     sdk: flutter
   dbus: ^0.8.1
   ffi: ^2.2.0
+  pdf: ^3.11.3
   archive: ^4.7.1
   crypto: ^3.0.7
   characters: ^1.4.1
@@ -29,6 +30,9 @@ flutter:
     - assets/fonts/SANS-LICENSE.md
     - assets/fonts/AtkinsonHyperlegibleNext-OFL.txt
     - assets/fonts/EBGaramond-OFL.txt
+    # Static weight 700 instances of the bundled OFL fonts for PDF embedding.
+    - assets/fonts/EBGaramond-Bold.ttf
+    - assets/fonts/EBGaramond-BoldItalic.ttf
     - assets/fonts/IBMPlexMono-OFL.txt
     - assets/fonts/Literata-OFL.txt
   fonts:
