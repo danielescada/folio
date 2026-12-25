@@ -1,6 +1,12 @@
 part of 'manuscript.dart';
 
-typedef Passage = ({TextRange range, String excerpt, bool editable});
+typedef Passage = ({
+  TextRange range,
+  String excerpt,
+  TextRange emphasis,
+  int index,
+  bool editable,
+});
 typedef Matches = ({
   List<Passage> hits,
   int count,
@@ -17,7 +23,8 @@ Matches searchProse(
   bool exact = false,
   String? replacement,
   int? only,
-  int limit = 250,
+  int limit = 100,
+  int offset = 0,
 }) {
   final hits = <Passage>[];
   var count = 0, editable = 0;
@@ -50,15 +57,28 @@ Matches searchProse(
       final canEdit = !pieces.any(
         (f) => f.$2.any((tag) => tag.$1 == '[' && !styles.contains(tag)),
       );
-      if (hits.length < limit) {
+      if (count >= offset && hits.length < limit) {
+        final from = m.start < 34 ? 0 : m.start - 26;
+        final start = from > 0 && text.codeUnitAt(from) & 0xfc00 == 0xdc00
+            ? from - 1
+            : from;
+        final to = text.length - m.end < 44 ? text.length : m.end + 34;
+        final end = to < text.length && text.codeUnitAt(to) & 0xfc00 == 0xdc00
+            ? to + 1
+            : to;
         hits.add((
           range: TextRange(
             start: line.sourceOffset(a),
             end: line.sourceOffset(b, trailing: true),
           ),
-          excerpt: text.substring(
-            math.max(0, m.start - 26),
-            math.min(text.length, m.end + 34),
+          excerpt:
+              (start > 0 ? '…' : '') +
+              text.substring(start, end) +
+              (end < text.length ? '…' : ''),
+          index: count,
+          emphasis: TextRange(
+            start: m.start - start + (start > 0 ? 1 : 0),
+            end: m.end - start + (start > 0 ? 1 : 0),
           ),
           editable: canEdit,
         ));

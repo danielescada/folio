@@ -65,6 +65,26 @@ void main() {
       isNull,
     );
   });
+  test(
+    'A later page preserves exact positions including a supplementary character',
+    () {
+      final sample = '✨ terra ' * 240;
+      final page = searchProse(sample, 'terra', offset: 200);
+      expect(page.hits.length, 40);
+      expect(page.count, 240);
+      final last = page.hits.last;
+      expect(last.index, 239);
+      expect(last.emphasis.textInside(last.excerpt), 'terra');
+      expect(last.range.start, sample.lastIndexOf('terra'));
+      final updated = searchProse(
+        sample,
+        'terra',
+        replacement: 'lua',
+        only: last.index,
+      ).updated!;
+      expect(updated, endsWith('✨ terra ✨ lua '));
+    },
+  );
   test('Bulk edit is atomic if a chapter changed', () async {
     final db = await example();
     final edits = {

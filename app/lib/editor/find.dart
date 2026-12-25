@@ -11,6 +11,7 @@ Future<List<_Result>> _searchChapters(
   bool whole, {
   String? replacement,
   int? only,
+  int offset = 0,
 }) async {
   List<_Result> run() {
     final results = <_Result>[];
@@ -22,6 +23,7 @@ Future<List<_Result>> _searchChapters(
         exact: exact,
         replacement: replacement,
         only: only,
+        offset: offset,
       );
       if (matches.count > 0)
         results.add((id: c.id, name: c.name, matches: matches));
@@ -51,9 +53,12 @@ extension ManuscriptActions on _DeskState {
             ctx,
             t('Organizar capítulos', 'Organize chapters'),
             p,
-            SizedBox(
-              height: math.min(390, MediaQuery.sizeOf(ctx).height * .52),
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: math.min(390, MediaQuery.sizeOf(ctx).height * .52),
+              ),
               child: ReorderableListView.builder(
+                shrinkWrap: true,
                 buildDefaultDragHandles: false,
                 itemCount: chapters.length,
                 onReorderItem: move,
@@ -221,6 +226,24 @@ extension ManuscriptActions on _DeskState {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, update) {
+          Future<void> more(_Result result) async {
+            final ticket = serial;
+            final docs = targets().where((c) => c.id == result.id).toList();
+            final extra = await _searchChapters(
+              docs,
+              query,
+              exact,
+              whole,
+              offset: result.matches.hits.length,
+            );
+            if (!ctx.mounted || ticket != serial || extra.isEmpty) return;
+            final hits = extra.single.matches.hits;
+            if (hits.isNotEmpty &&
+                hits.first.index == result.matches.hits.length) {
+              update(() => result.matches.hits.addAll(hits));
+            }
+          }
+
           void search() {
             debounce?.cancel();
             final ticket = ++serial;
@@ -369,7 +392,11 @@ extension ManuscriptActions on _DeskState {
                 if (pending || working)
                   const LinearProgressIndicator()
                 else if (query.isNotEmpty)
-                  Text(t('$count resultados', '$count results')),
+                  Text(
+                    count == 1
+                        ? t('1 resultado', '1 result')
+                        : t('$count resultados', '$count results'),
+                  ),
                 if (count > editable)
                   Text(
                     t(
@@ -383,9 +410,15 @@ extension ManuscriptActions on _DeskState {
                     child: Text(t('Substituir tudo', 'Replace all')),
                   ),
                 if (results.isNotEmpty)
-                  SizedBox(
-                    height: math.min(260, MediaQuery.sizeOf(ctx).height * .33),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight: math.min(
+                        260,
+                        MediaQuery.sizeOf(ctx).height * .33,
+                      ),
+                    ),
                     child: ListView(
+                      shrinkWrap: true,
                       children: [
                         for (final result in results) ...[
                           if (all)
@@ -395,12 +428,33 @@ extension ManuscriptActions on _DeskState {
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
-                          for (final (i, hit) in result.matches.hits.indexed)
+                          for (final hit in result.matches.hits)
                             ListTile(
                               dense: true,
                               contentPadding: EdgeInsets.zero,
-                              title: Text(
-                                hit.excerpt,
+                              title: Text.rich(
+                                TextSpan(
+                                  children: [
+                                    TextSpan(
+                                      text: hit.emphasis.textBefore(
+                                        hit.excerpt,
+                                      ),
+                                    ),
+                                    TextSpan(
+                                      text: hit.emphasis.textInside(
+                                        hit.excerpt,
+                                      ),
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        backgroundColor: p.active,
+                                        color: p.ink,
+                                      ),
+                                    ),
+                                    TextSpan(
+                                      text: hit.emphasis.textAfter(hit.excerpt),
+                                    ),
+                                  ],
+                                ),
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                               ),
@@ -416,16 +470,16 @@ extension ManuscriptActions on _DeskState {
                                       ),
                                       onPressed: working
                                           ? null
-                                          : () => replace(result.id, i),
+                                          : () => replace(result.id, hit.index),
                                       icon: const Icon(Icons.find_replace),
                                     )
                                   : null,
                             ),
                           if (result.matches.count > result.matches.hits.length)
-                            Text(
-                              t(
-                                'Mostrando os primeiros 250 resultados.',
-                                'Showing first 250 results.',
+                            TextButton(
+                              onPressed: () => more(result),
+                              child: Text(
+                                t('Ver mais resultados', 'Show more matches'),
                               ),
                             ),
                         ],
